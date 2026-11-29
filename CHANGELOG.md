@@ -4,6 +4,8 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-11-29
+
 ### Changed
 
 - **`wb tools install jq` on a Mac without Homebrew now says how to get it.**
