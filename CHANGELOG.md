@@ -4,6 +4,21 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`wb tools install nvm` now makes sure the Node it installs can start.**
+  nvm downloads the official Node.js binary, which links `libatomic.so.1`.
+  Minimal images don't ship that library (Fedora's WSL image, `fedora:latest`,
+  `debian:stable`, `ubuntu:latest`), so Node failed with `error while loading
+  shared libraries: libatomic.so.1` and the install ended with an empty
+  `nvm ready — node , npm ` line. The installer now runs Node after setting it
+  up. When a shared library is the only problem, it installs the package that
+  provides it (`libatomic` on Fedora, `libatomic1` on Debian, Ubuntu and
+  SUSE, the same for `libstdc++`) through your usual `sudo`/`run0`, and runs
+  Node again. Any other failure stops the install with the loader's own
+  message. Re-running `wb tools upgrade nvm` repairs a host that is already
+  broken, with no other step.
+
 ## [1.0.3] - 2026-11-29
 
 ### Changed
