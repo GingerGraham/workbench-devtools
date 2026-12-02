@@ -82,7 +82,7 @@ chmod +x "${BIN}/npm-stub"
 # Stub package managers: log "<name> <args>", then create the marker for each
 # library the named package provides. PKG_NOOP=1 makes the install succeed
 # without providing anything (the "still broken" case).
-for _pm in dnf apt-get zypper pacman; do
+for _pm in dnf yum apt-get zypper pacman; do
     cat > "${BIN}/${_pm}" <<EOF
 #!${BASH_BIN}
 echo "${_pm} \$*" >> "\${STATE}/pm.log"
@@ -120,16 +120,28 @@ chmod +x "${BIN}/id"
 printf '#!%s\nexit 0\n' "${BASH_BIN}" > "${BIN}/curl"
 chmod +x "${BIN}/curl"
 
+# _bin_without <name> — a copy of ${BIN} with no <name>; prints its path.
+# For a host that only has yum, or an apt-get that fails.
+_bin_without() {
+    local dir entry
+    dir="$(mktemp -d "${WORK}/bin-without.XXXXXX")"
+    for entry in "${BIN}"/*; do
+        [[ "$(basename "${entry}")" == "$1" ]] && continue
+        ln -s "${entry}" "${dir}/$(basename "${entry}")"
+    done
+    echo "${dir}"
+}
+
 # ── per-case state ───────────────────────────────────────────────────────────
 STATE=""
 C_HOME=""
-C_DISTRO="" C_UID="" C_NODE_FAIL="" C_PKG_NOOP="" C_ELEV_FAIL="" C_CURRENT="" C_WHICH_EMPTY=""
+C_PATH="" C_DISTRO="" C_UID="" C_NODE_FAIL="" C_PKG_NOOP="" C_ELEV_FAIL="" C_CURRENT="" C_WHICH_EMPTY=""
 
 # _new_case <distro> [<soname>...]
 # A fresh state directory; the Node needs the listed libraries, in that order.
 _new_case() {
     C_DISTRO="$1"; shift
-    C_UID="" C_NODE_FAIL="" C_PKG_NOOP="" C_ELEV_FAIL="" C_CURRENT="" C_WHICH_EMPTY=""
+    C_PATH="" C_UID="" C_NODE_FAIL="" C_PKG_NOOP="" C_ELEV_FAIL="" C_CURRENT="" C_WHICH_EMPTY=""
     STATE="$(mktemp -d "${WORK}/state.XXXXXX")"
     mkdir -p "${STATE}/installed"
     : > "${STATE}/needs"
@@ -141,7 +153,7 @@ _new_case() {
 # included), returns its status. WORKBENCH_DISTRO and friends come from C_*.
 _run_snippet() {
     # shellcheck disable=SC2016 # expanded by the inner shell, not here
-    env -i PATH="${BIN}" HOME="${C_HOME:-${WORK}/home}" STATE="${STATE}" BIN="${BIN}" \
+    env -i PATH="${C_PATH:-${BIN}}" HOME="${C_HOME:-${WORK}/home}" STATE="${STATE}" BIN="${BIN}" \
         WORKBENCH_DISTRO="${C_DISTRO}" WORKBENCH_OS=Linux \
         FAKE_UID="${C_UID}" NODE_FAIL_TEXT="${C_NODE_FAIL}" PKG_NOOP="${C_PKG_NOOP}" \
         ELEV_FAIL="${C_ELEV_FAIL}" FAKE_CURRENT="${C_CURRENT}" WHICH_EMPTY="${C_WHICH_EMPTY}" \
@@ -219,6 +231,64 @@ if _pm_has "apt-get update"; then
     ok "debian: apt-get update runs before the install"
 else
     fail "debian: expected apt-get update, package manager log: $(_pm_log)"
+fi
+
+# …and only once, however many libraries turn out to be missing.
+_new_case debian libatomic.so.1 libstdc++.so.6
+out="$(_ensure "${BIN}/node-stub")"; rc=$?
+updates="$(_pm_log | grep -Fxc "apt-get update")"
+if [[ "${rc}" -eq 0 && "${updates}" -eq 1 ]] \
+   && _pm_has "apt-get install -y libatomic1" && _pm_has "apt-get install -y libstdc++6"; then
+    ok "debian, two libraries missing: both installed, apt-get update ran once"
+else
+    fail "debian, two libraries: rc=${rc}, updates=${updates}, package manager log: $(_pm_log), output: ${out}"
+fi
+
+# A package install that changes nothing retries three times; still one update.
+_new_case debian libatomic.so.1
+C_PKG_NOOP=1
+_ensure "${BIN}/node-stub" >/dev/null
+updates="$(_pm_log | grep -Fxc "apt-get update")"
+if [[ "${updates}" -eq 1 ]]; then
+    ok "debian, install changes nothing: three install attempts, apt-get update ran once"
+else
+    fail "debian, repeated installs: expected one apt-get update, got ${updates}: $(_pm_log)"
+fi
+
+# A failed apt-get update stops before any install and says so.
+_new_case debian libatomic.so.1
+C_PATH="$(_bin_without apt-get)"
+cat > "${C_PATH}/apt-get" <<EOF
+#!${BASH_BIN}
+echo "apt-get \$*" >> "\${STATE}/pm.log"
+[[ "\$1" == "update" ]] && exit 100
+exit 0
+EOF
+chmod +x "${C_PATH}/apt-get"
+out="$(_ensure "${BIN}/node-stub")"; rc=$?
+if [[ "${rc}" -eq 1 ]] && ! _pm_has "apt-get install -y libatomic1" && [[ "${out}" == *"Install it yourself"* ]]; then
+    ok "debian, apt-get update fails: no install attempted, returns 1, tells the user to install it"
+else
+    fail "debian, update fails: rc=${rc}, package manager log: $(_pm_log), output: ${out}"
+fi
+
+# rhel with no dnf on the host falls back to yum, as _jq-install-rhel does.
+_new_case rhel libatomic.so.1
+C_PATH="$(_bin_without dnf)"
+out="$(_ensure "${BIN}/node-stub")"; rc=$?
+if [[ "${rc}" -eq 0 ]] && _pm_has "yum install -y libatomic" && ! _pm_has "dnf install -y libatomic"; then
+    ok "rhel, no dnf on the host: yum install -y libatomic, then node starts"
+else
+    fail "rhel, no dnf: rc=${rc}, package manager log: $(_pm_log), output: ${out}"
+fi
+
+# With both present, dnf wins.
+_new_case rhel libatomic.so.1
+out="$(_ensure "${BIN}/node-stub")"; rc=$?
+if [[ "${rc}" -eq 0 ]] && _pm_has "dnf install -y libatomic" && ! _pm_has "yum install -y libatomic"; then
+    ok "rhel, dnf and yum both present: dnf is used"
+else
+    fail "rhel, both present: rc=${rc}, package manager log: $(_pm_log), output: ${out}"
 fi
 
 # libstdc++ names on each family.

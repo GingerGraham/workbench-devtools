@@ -146,20 +146,34 @@ _nvm_runtime_lib_package() {
     esac
 }
 
-# _nvm_install_runtime_pkg <package>
+# _nvm_install_runtime_pkg <package> [<refresh-index>]
 # Core has no "install this distro package" helper (Core API: only
 # detect-package-manager and get-elevation-command), so this is a private
-# one, keyed on WORKBENCH_DISTRO like _nvm_runtime_lib_package.
+# one, keyed on WORKBENCH_DISTRO like _nvm_runtime_lib_package. Pass 0 as
+# <refresh-index> to skip the package-index refresh (apt-get update) because
+# an earlier install in the same run already did it; the default is to refresh.
 _nvm_install_runtime_pkg() {
-    local pkg="$1" elevation_cmd=""
+    local pkg="$1" refresh_index="${2:-1}" elevation_cmd=""
     if [[ "$(id -u)" -ne 0 ]]; then
         elevation_cmd="$(get-elevation-command)" || return 1
     fi
     # ${elevation_cmd} is unquoted on purpose: empty (running as root), it
     # must vanish rather than become an empty command word.
     case "${WORKBENCH_DISTRO:-unknown}" in
-        rhel)   ${elevation_cmd} dnf install -y "${pkg}" ;;
-        debian) ${elevation_cmd} apt-get update && ${elevation_cmd} apt-get install -y "${pkg}" ;;
+        rhel)
+            # dnf, or yum on a host that only has yum (as _jq-install-rhel does).
+            if command -v dnf &>/dev/null; then
+                ${elevation_cmd} dnf install -y "${pkg}"
+            else
+                ${elevation_cmd} yum install -y "${pkg}"
+            fi
+            ;;
+        debian)
+            if [[ "${refresh_index}" -ne 0 ]]; then
+                ${elevation_cmd} apt-get update || return 1
+            fi
+            ${elevation_cmd} apt-get install -y "${pkg}"
+            ;;
         suse)   ${elevation_cmd} zypper --non-interactive install "${pkg}" ;;
         arch)   ${elevation_cmd} pacman -S --needed --noconfirm "${pkg}" ;;
         *)      return 1 ;;
@@ -172,7 +186,7 @@ _nvm_install_runtime_pkg() {
 # Bounded: the loader reports one missing library at a time, so a second one
 # after the first is fixed is expected, but a loop is not.
 _nvm_ensure_node_runs() {
-    local node_bin="$1" out soname pkg attempt=0 max_attempts=3
+    local node_bin="$1" out soname pkg attempt=0 max_attempts=3 refresh_index=1
 
     while [[ "${attempt}" -lt "${max_attempts}" ]]; do
         if out="$("${node_bin}" --version 2>&1)"; then
@@ -189,10 +203,13 @@ _nvm_ensure_node_runs() {
             return 1
         fi
         log_info "nvm: node needs ${soname} (package: ${pkg}) — installing it"
-        if ! _nvm_install_runtime_pkg "${pkg}"; then
+        if ! _nvm_install_runtime_pkg "${pkg}" "${refresh_index}"; then
             log_error "nvm: could not install ${pkg}. Install it yourself, then re-run 'wb tools install nvm'."
             return 1
         fi
+        # The package index only needs refreshing once per run, however many
+        # libraries turn out to be missing.
+        refresh_index=0
         attempt=$((attempt + 1))
     done
 
