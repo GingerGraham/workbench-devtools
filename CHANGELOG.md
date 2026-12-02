@@ -4,6 +4,8 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-02
+
 ### Fixed
 
 - **`wb tools install nvm` now makes sure the Node it installs can start.**
