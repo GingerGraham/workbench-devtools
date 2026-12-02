@@ -115,6 +115,109 @@ _nvm_dir() {
     fi
 }
 
+# _nvm_missing_soname <node-output>
+# Prints the library name from a dynamic-loader error, or nothing when the
+# output isn't one. e.g. "node: error while loading shared libraries:
+# libatomic.so.1: cannot open shared object file: ..." -> libatomic.so.1
+_nvm_missing_soname() {
+    printf '%s\n' "$1" \
+        | sed -n 's/.*error while loading shared libraries: \([^:]*\):.*/\1/p' \
+        | head -1
+}
+
+# _nvm_runtime_lib_package <soname>
+# The package that provides <soname> on this host's distro family, or nothing
+# when workbench doesn't know one. The official Node.js binaries nvm downloads
+# link libatomic (absent from Fedora's WSL image, from fedora:latest, from
+# debian:stable and ubuntu:latest, and from minimal images generally) and
+# libstdc++. On Arch, GCC 16 split gcc-libs into per-library packages, so the
+# package that owns each library is named for it.
+_nvm_runtime_lib_package() {
+    case "${WORKBENCH_DISTRO:-unknown}:$1" in
+        rhel:libatomic.so.1)    echo libatomic ;;
+        debian:libatomic.so.1)  echo libatomic1 ;;
+        suse:libatomic.so.1)    echo libatomic1 ;;
+        arch:libatomic.so.1)    echo libatomic ;;
+        rhel:libstdc++.so.6)    echo libstdc++ ;;
+        debian:libstdc++.so.6)  echo libstdc++6 ;;
+        suse:libstdc++.so.6)    echo libstdc++6 ;;
+        arch:libstdc++.so.6)    echo libstdc++ ;;
+        *) ;;
+    esac
+}
+
+# _nvm_install_runtime_pkg <package> [<refresh-index>]
+# Core has no "install this distro package" helper (Core API: only
+# detect-package-manager and get-elevation-command), so this is a private
+# one, keyed on WORKBENCH_DISTRO like _nvm_runtime_lib_package. Pass 0 as
+# <refresh-index> to skip the package-index refresh (apt-get update) because
+# an earlier install in the same run already did it; the default is to refresh.
+_nvm_install_runtime_pkg() {
+    local pkg="$1" refresh_index="${2:-1}" elevation_cmd=""
+    if [[ "$(id -u)" -ne 0 ]]; then
+        elevation_cmd="$(get-elevation-command)" || return 1
+    fi
+    # ${elevation_cmd} is unquoted on purpose: empty (running as root), it
+    # must vanish rather than become an empty command word.
+    case "${WORKBENCH_DISTRO:-unknown}" in
+        rhel)
+            # dnf, or yum on a host that only has yum (as _jq-install-rhel does).
+            if command -v dnf &>/dev/null; then
+                ${elevation_cmd} dnf install -y "${pkg}"
+            else
+                ${elevation_cmd} yum install -y "${pkg}"
+            fi
+            ;;
+        debian)
+            if [[ "${refresh_index}" -ne 0 ]]; then
+                ${elevation_cmd} apt-get update || return 1
+            fi
+            ${elevation_cmd} apt-get install -y "${pkg}"
+            ;;
+        suse)   ${elevation_cmd} zypper --non-interactive install "${pkg}" ;;
+        arch)   ${elevation_cmd} pacman -S --needed --noconfirm "${pkg}" ;;
+        *)      return 1 ;;
+    esac
+}
+
+# _nvm_ensure_node_runs <node-binary>
+# Returns 0 when <node-binary> starts. When it fails only because a shared
+# library is missing, installs the package that provides it and tries again.
+# Bounded: the loader reports one missing library at a time, so a second one
+# after the first is fixed is expected, but a loop is not.
+_nvm_ensure_node_runs() {
+    local node_bin="$1" out soname pkg attempt=0 max_attempts=3 refresh_index=1
+
+    while [[ "${attempt}" -lt "${max_attempts}" ]]; do
+        if out="$("${node_bin}" --version 2>&1)"; then
+            return 0
+        fi
+        soname="$(_nvm_missing_soname "${out}")"
+        if [[ -z "${soname}" ]]; then
+            log_error "nvm: node does not start: ${out}"
+            return 1
+        fi
+        pkg="$(_nvm_runtime_lib_package "${soname}")"
+        if [[ -z "${pkg}" ]]; then
+            log_error "nvm: node needs ${soname}, and workbench has no package name for it on this host: ${out}"
+            return 1
+        fi
+        log_info "nvm: node needs ${soname} (package: ${pkg}) — installing it"
+        if ! _nvm_install_runtime_pkg "${pkg}" "${refresh_index}"; then
+            log_error "nvm: could not install ${pkg}. Install it yourself, then re-run 'wb tools install nvm'."
+            return 1
+        fi
+        # The package index only needs refreshing once per run, however many
+        # libraries turn out to be missing.
+        refresh_index=0
+        attempt=$((attempt + 1))
+    done
+
+    out="$("${node_bin}" --version 2>&1)" && return 0
+    log_error "nvm: node still does not start after installing its libraries: ${out}"
+    return 1
+}
+
 install-nvm() {
     log_info "Installing or updating nvm (Node Version Manager)..."
     command -v curl &>/dev/null || { log_error "curl is required"; return 1; }
@@ -165,19 +268,43 @@ install-nvm() {
     fi
 
     # Install current LTS if nothing is in use; set a default for new shells.
-    local current
+    # node_version names the Node this block settled on, for the start-up
+    # check below. (`nvm current` reads "none" while an installed Node can't
+    # start, so a rerun on a broken host takes the install branch; nvm
+    # reports it already installed and the check below repairs it.)
+    local current node_version
     current="$(nvm current 2>/dev/null)"
     if [[ -z "${current}" || "${current}" == "none" || "${current}" == "system" ]]; then
         log_info "No nvm-managed Node in use — installing latest LTS..."
         nvm install --lts || { log_error "nvm install --lts failed"; return 1; }
         nvm use --lts
         nvm alias default 'lts/*'
+        node_version='lts/*'
     else
         log_info "nvm already managing Node ${current} — keeping it as the active version"
         nvm alias default &>/dev/null || nvm alias default "${current}"
+        node_version="${current}"
     fi
 
-    log_info "nvm ready — node $(node --version 2>/dev/null), npm $(npm --version 2>/dev/null)"
+    # nvm installs the official Node.js binary without running it, so a host
+    # missing a library that binary links (libatomic on minimal images) gets
+    # a Node that can't start and no error. Run it, and install the library
+    # when that is the only thing wrong. Runs on reruns too, so
+    # `wb tools upgrade nvm` repairs a host that is already broken.
+    local node_bin
+    node_bin="$(nvm which "${node_version}" 2>/dev/null)"
+    if [[ -z "${node_bin}" || ! -x "${node_bin}" ]]; then
+        log_error "nvm: cannot find the Node binary for ${node_version} to check that it starts"
+        return 1
+    fi
+    _nvm_ensure_node_runs "${node_bin}" || return 1
+
+    local node_ver npm_ver
+    if ! node_ver="$(node --version)" || ! npm_ver="$(npm --version)"; then
+        log_error "nvm: node or npm does not run after install"
+        return 1
+    fi
+    log_info "nvm ready — node ${node_ver}, npm ${npm_ver}"
 
     echo
     echo "  nvm is loaded in this shell and lazy-loads in new shells. Common commands:"
