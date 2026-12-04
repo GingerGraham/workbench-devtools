@@ -312,7 +312,7 @@ open-workspace() {
     if ! _devtools_ws_have_tty; then
         echo "${count} ${what}:"
         _devtools_ws_print_menu "${matches}"
-        log_error "open-workspace: ${count} match — name one, for example: open-workspace <context> <name>"
+        log_error "open-workspace: ${count} workspaces match — name one, for example: open-workspace <context> <name>"
         return 1
     fi
 
