@@ -1,9 +1,9 @@
 # workbench.yml — workbench-devtools
 #
 # Ecosystem module (workbench-core ARCHITECTURE.md §2/§3): general dev
-# tooling — Go, uv/pyenv/nvm environment wiring, and installers for nvm,
-# Microsoft Edit, jq, uv, snapd. Meaningless standalone — depends on
-# workbench-core's loader and Core API.
+# tooling — Go, uv/pyenv/nvm environment wiring, the open-workspace VS Code
+# launcher, and installers for nvm, Microsoft Edit, jq, uv, snapd.
+# Meaningless standalone — depends on workbench-core's loader and Core API.
 #
 # See contracts/manifest-spec.md (in workbench-core) for the full field
 # reference.
@@ -15,7 +15,7 @@ sync:
   enabled: true
 
 info:
-  description: "Go/Python/Node dev environment wiring plus nvm/Edit/jq/uv/snapd installers"
+  description: "Go/Python/Node dev environment wiring, open-workspace (VS Code workspaces by Context/Provider), plus nvm/Edit/jq/uv/snapd installers"
 
 register:
   shell:
@@ -26,6 +26,8 @@ register:
     - src: shell/completions/uv.sh
       tier: tools
     - src: shell/devtools.sh
+      tier: tools
+    - src: shell/workspaces.sh
       tier: tools
   installers:
     - src: shell/installers.sh

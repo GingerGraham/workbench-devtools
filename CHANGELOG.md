@@ -4,6 +4,18 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`open-workspace` finds VS Code workspaces by Context and Provider.**
+  It looks in `workspaces/` folders under your projects base
+  (`~/Projects/workspaces/`, `~/Projects/<Context>/workspaces/` and
+  `~/Projects/<Context>/<Provider>/workspaces/`), plus any folder in
+  `WORKBENCH_WORKSPACES_EXTRA_DIRS`. `open-workspace <context>` narrows the
+  list, `open-workspace <name>` opens a workspace directly when the name is
+  unique, and `open-workspace <context> <provider> <name>` opens exactly
+  that one. Tab completion offers Contexts, Providers and names. Moved here
+  from workbench-shell, which searched only `~/Development/workspaces`.
+
 ## [1.0.4] - 2026-12-02
 
 ### Fixed

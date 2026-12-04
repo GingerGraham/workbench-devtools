@@ -18,6 +18,8 @@ wb add devtools
 - `get-go-version` — prints the active Go toolchain version.
 - `uv` shell completions (version-stamped cache, refreshed on upgrade).
 - `list-edit-releases` — interactive helper.
+- `open-workspace` — open a VS Code `*.code-workspace` file by Context,
+  Provider and name; see [Workspaces](#workspaces).
 - Installers for `nvm`, `edit` (Microsoft Edit), `jq`, `uv` and `snapd` —
   run `wb tools install <name>` (and `wb tools upgrade <name>` later).
 
@@ -41,6 +43,39 @@ and auto-importing whatever key it serves would make that key trusted for
 every package. Add it and accept its key yourself
 ([snapcraft.io/docs/installing-snap-on-opensuse](https://snapcraft.io/docs/installing-snap-on-opensuse)),
 then run the installer again. It prints the exact `zypper` commands.
+
+## Workspaces
+
+`open-workspace` finds VS Code `*.code-workspace` files beside your projects
+and opens one in `code-insiders` (when installed) or `code`.
+
+It looks in `workspaces/` folders under your projects base (workbench-git's
+`projects_base`, or `~/Projects` without it):
+
+```
+~/Projects/workspaces/                       shared by every Context
+~/Projects/<Context>/workspaces/             one Context
+~/Projects/<Context>/<Provider>/workspaces/  one Context and Provider
+```
+
+```sh
+open-workspace                         # list everything, pick one
+open-workspace acme                    # just the Acme Context
+open-workspace acme github             # just Acme/GitHub
+open-workspace platform                # opens it if the name is unique
+open-workspace acme github platform    # opens exactly that one
+```
+
+Matching ignores case. A single word is a Context if one has that name,
+otherwise a workspace name. When only one workspace is left, it opens
+without asking. Tab completion offers Contexts, Providers and names.
+
+For workspace files kept elsewhere, list their folders (colon-separated) in
+`~/.config/workbench/local/settings.sh`. Each is searched recursively:
+
+```sh
+WORKBENCH_WORKSPACES_EXTRA_DIRS="~/Development/workspaces"
+```
 
 ## Python manager control
 
