@@ -63,6 +63,16 @@ cat > "${WORK}/bin/code" <<'EOF'
 printf '%s\n' "$1" > "${WS_OPENED}"
 EOF
 chmod +x "${WORK}/bin/code"
+mkdir -p "${WORK}/insiders"
+cat > "${WORK}/insiders/code-insiders" <<'EOF'
+#!/bin/sh
+printf 'insiders %s\n' "$1" > "${WS_OPENED}"
+EOF
+chmod +x "${WORK}/insiders/code-insiders"
+# A projects tree with exactly one workspace, laid out like a real host:
+# empty Provider folders beside the Context's workspaces/ folder.
+mkdir -p "${WORK}/one-home/Projects/Personal/GitHub/somerepo" "${WORK}/one-home/Projects/Personal/Gitlab"
+mkws "${WORK}/one-home/Projects/Personal/workspaces/bash-logger.code-workspace"
 for t in find sort awk grep tr sed basename dirname cat sh bash zsh; do
     command -v "${t}" >/dev/null 2>&1 || continue
     ln -s "$(command -v "${t}")" "${WORK}/nocode/${t}"
@@ -93,6 +103,7 @@ run() {
         WS_OPENED="${WORK}/opened" FAKE_TTY="${FAKE_TTY:-0}" \
         FAKE_ANSWER="${FAKE_ANSWER:-}" \
         WORKBENCH_WORKSPACES_EXTRA_DIRS="${EXTRA:-}" \
+        WORKBENCH_WORKSPACE_EDITOR="${WS_EDITOR:-}" \
         "${sh}" ${flag} -c ". '${WORK}/stubs.sh'
 . '${WS_FILE}'
 _devtools_ws_have_tty() { [ \"\${FAKE_TTY}\" = 1 ]; }
@@ -202,6 +213,63 @@ for sh in ${SHELLS}; do
         expect_open "${sh}" "a failing git-projects-base falls back to ~/Projects" "${GH}/workbench.code-workspace" workbench
     PRE="HOME='${WORK}/empty-home'" \
         expect_rc "${sh}" "no workspaces at all" 1 "no \*\.code-workspace files found" ""
+
+    # Every open says what it opened, and in which editor.
+    rm -f "${WORK}/opened"
+    out="$(run "${sh}" "open-workspace workbench")"
+    if [[ "${out}" == "Opening workbench (Personal/GitHub) in code: ~/Projects/Personal/GitHub/workspaces/workbench.code-workspace" ]]; then
+        ok "${sh}: opening says what and where"
+    else
+        fail "${sh}: opening message: '${out}'"
+    fi
+    # Which editor: code first, code-insiders only without code, or
+    # WORKBENCH_WORKSPACE_EDITOR, from settings.sh or for one call.
+    BOTH="${WORK}/insiders:${WORK}/bin:${PATH}"
+    RUN_PATH="${BOTH}" \
+        expect_open "${sh}" "with both installed, code is the default" "${GH}/workbench.code-workspace" workbench
+    RUN_PATH="${WORK}/insiders:${WORK}/nocode" \
+        expect_open "${sh}" "code-insiders when code isn't installed" "insiders ${GH}/workbench.code-workspace" workbench
+    RUN_PATH="${BOTH}" WS_EDITOR=code-insiders \
+        expect_open "${sh}" "WORKBENCH_WORKSPACE_EDITOR picks code-insiders" "insiders ${GH}/workbench.code-workspace" workbench
+    rm -f "${WORK}/opened"
+    out="$(RUN_PATH="${BOTH}" WS_EDITOR=code-insiders run "${sh}" "open-workspace workbench")"
+    if [[ "${out}" == *" in code-insiders: "* ]]; then
+        ok "${sh}: the opening line names the chosen editor"
+    else
+        fail "${sh}: opening line with code-insiders: '${out}'"
+    fi
+    rm -f "${WORK}/opened"
+    RUN_PATH="${BOTH}" run "${sh}" "WORKBENCH_WORKSPACE_EDITOR=code-insiders open-workspace workbench" >/dev/null
+    if [[ "$(opened)" == "insiders ${GH}/workbench.code-workspace" ]]; then
+        ok "${sh}: WORKBENCH_WORKSPACE_EDITOR works for one call"
+    else
+        fail "${sh}: one-call editor — opened '$(opened)'"
+    fi
+    RUN_PATH="${BOTH}" WS_EDITOR=codium \
+        expect_rc "${sh}" "an editor that isn't installed is an error, not a fallback" 1 "WORKBENCH_WORKSPACE_EDITOR is 'codium', which isn't installed" workbench
+    RUN_PATH="${BOTH}" WS_EDITOR="code --new-window" \
+        expect_rc "${sh}" "an editor with arguments is refused" 1 "must be a command name" workbench
+    out="$(RUN_PATH="${BOTH}" WS_EDITOR=codium run "${sh}" "_open-workspace-available && echo yes || echo no")"
+    if [[ "${out}" == "no" ]]; then
+        ok "${sh}: the availability check follows WORKBENCH_WORKSPACE_EDITOR"
+    else
+        fail "${sh}: availability with a missing editor: '${out}'"
+    fi
+
+    # Bare, with one workspace in all: still a list, never a silent open.
+    PRE="HOME='${WORK}/one-home'" \
+        expect_rc "${sh}" "bare, one workspace, no terminal: lists it" 1 '^1 workspace:' ""
+    PRE="HOME='${WORK}/one-home'" FAKE_TTY=1 FAKE_ANSWER="" \
+        expect_rc "${sh}" "bare, one workspace, terminal: asks" 0 '1\) Personal +bash-logger' ""
+    rm -f "${WORK}/opened"
+    out="$(PRE="HOME='${WORK}/one-home'" FAKE_TTY=1 FAKE_ANSWER=1 run "${sh}" "open-workspace")"
+    if [[ "$(opened)" == "${WORK}/one-home/Projects/Personal/workspaces/bash-logger.code-workspace" && "${out}" == *"Opening bash-logger (Personal) in code: "* ]]; then
+        ok "${sh}: bare, one workspace, picking 1 opens it"
+    else
+        fail "${sh}: bare pick of the only workspace — opened '$(opened)', output:"; printf '%s\n' "${out}"
+    fi
+    PRE="HOME='${WORK}/one-home'" \
+        expect_open "${sh}" "<context> with one workspace opens it" "${WORK}/one-home/Projects/Personal/workspaces/bash-logger.code-workspace" Personal
 
     # Completion.
     c1="$(run "${sh}" '_devtools_ws_complete 1 open-workspace ""')"

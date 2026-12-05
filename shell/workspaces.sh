@@ -33,10 +33,12 @@
 # Provider (workbench-git's _git_name_ok) or file name realistically holds it.
 _DEVTOOLS_WS_SEP="$(printf '\037')"
 
+# Available when the editor it would use is installed: the one named in
+# WORKBENCH_WORKSPACE_EDITOR, or else code or code-insiders.
 _open-workspace-available() {
-    command -v code &>/dev/null || command -v code-insiders &>/dev/null
+    _devtools_ws_editor >/dev/null 2>&1
 }
-_wb_availability_needs "VS Code (code or code-insiders)" open-workspace
+_wb_availability_needs "VS Code (code or code-insiders, or the command in WORKBENCH_WORKSPACE_EDITOR)" open-workspace
 
 # _devtools_ws_base — the projects base. workbench-git owns where that is
 # (projects_base in ~/.config/git/projects.yml), so ask its public function
@@ -191,14 +193,72 @@ _devtools_ws_pick_read() {
     printf '%s\n' "${answer}"
 }
 
-# _devtools_ws_launch <path> — code-insiders when installed, else code (the
-# order open-workspace has always used).
-_devtools_ws_launch() {
-    if command -v code-insiders >/dev/null 2>&1; then
-        command code-insiders "$1"
-    else
-        command code "$1"
+# _devtools_ws_editor — prints the command workspaces open with, and returns
+# 1 when it isn't installed.
+#
+# WORKBENCH_WORKSPACE_EDITOR names it: code, code-insiders, or another
+# editor that opens a *.code-workspace file given as its only argument
+# (codium, cursor). Unset, stable code comes first and code-insiders is
+# used only when code isn't installed, so installing Insiders to try it
+# doesn't change which one opens (D142 follow-up). A value that isn't a
+# plain command name is refused rather than run: it would be word-split
+# differently in bash and zsh.
+_devtools_ws_editor() {
+    local e
+    if [[ -n "${WORKBENCH_WORKSPACE_EDITOR:-}" ]]; then
+        case "${WORKBENCH_WORKSPACE_EDITOR}" in
+            *[[:space:]]*|-*) return 1 ;;
+        esac
+        command -v "${WORKBENCH_WORKSPACE_EDITOR}" >/dev/null 2>&1 || return 1
+        printf '%s\n' "${WORKBENCH_WORKSPACE_EDITOR}"
+        return 0
     fi
+    for e in code code-insiders; do
+        if command -v "${e}" >/dev/null 2>&1; then
+            printf '%s\n' "${e}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# _devtools_ws_editor_error — says why _devtools_ws_editor failed.
+_devtools_ws_editor_error() {
+    if [[ -z "${WORKBENCH_WORKSPACE_EDITOR:-}" ]]; then
+        log_error "open-workspace: Visual Studio Code is not installed (code or code-insiders)"
+        return 0
+    fi
+    case "${WORKBENCH_WORKSPACE_EDITOR}" in
+        *[[:space:]]*|-*)
+            log_error "open-workspace: WORKBENCH_WORKSPACE_EDITOR must be a command name such as code-insiders, not '${WORKBENCH_WORKSPACE_EDITOR}'"
+            ;;
+        *)
+            log_error "open-workspace: WORKBENCH_WORKSPACE_EDITOR is '${WORKBENCH_WORKSPACE_EDITOR}', which isn't installed — install it, or change or remove it in ~/.config/workbench/local/settings.sh ('wb settings edit')"
+            ;;
+    esac
+}
+
+# _devtools_ws_open <record> — says what it is opening, and in which editor,
+# then opens it. Returns 1, with the reason, when the editor has gone. It
+# always says so: VS Code gives no sign of its own when the workspace is
+# already open in a window (it only focuses that window), or when the window
+# opens on another desktop.
+_devtools_ws_open() {
+    local group ctx prov name ws_path editor shown
+    IFS="${_DEVTOOLS_WS_SEP}" read -r group ctx prov name ws_path <<EOF
+$1
+EOF
+    editor="$(_devtools_ws_editor)" || {
+        _devtools_ws_editor_error
+        return 1
+    }
+    shown="${ws_path}"
+    # shellcheck disable=SC2088  # a display string, not a path
+    case "${shown}" in
+        "${HOME}"/*) shown="~/${shown#"${HOME}"/}" ;;
+    esac
+    echo "Opening ${name} ($(_devtools_ws_where "${group}" "${ctx}" "${prov}" "${ws_path}")) in ${editor}: ${shown}"
+    command "${editor}" "${ws_path}"
 }
 
 _devtools_ws_usage() {
@@ -225,11 +285,15 @@ Searched, under your projects base (workbench-git's projects_base, or
   <base>/<Context>/<Provider>/workspaces/
 and each directory in WORKBENCH_WORKSPACES_EXTRA_DIRS (colon-separated, set
 it in ~/.config/workbench/local/settings.sh).
+
+Opens with code, or code-insiders when code isn't installed. To choose,
+set WORKBENCH_WORKSPACE_EDITOR in settings.sh (code-insiders, codium, ...),
+or for one call: WORKBENCH_WORKSPACE_EDITOR=code-insiders open-workspace <name>
 EOF
 }
 
 open-workspace() {
-    local records matches count answer ws_path what
+    local records matches count answer what
     case "${1:-}" in
         -h|--help)
             _devtools_ws_usage
@@ -245,7 +309,7 @@ open-workspace() {
         return 2
     fi
     if ! _open-workspace-available; then
-        log_error "open-workspace: Visual Studio Code is not installed (code or code-insiders)"
+        _devtools_ws_editor_error
         return 1
     fi
 
@@ -303,16 +367,21 @@ open-workspace() {
     esac
 
     count="$(_devtools_ws_count "${matches}")"
-    if [[ "${count}" -eq 1 ]]; then
-        ws_path="${matches##*"${_DEVTOOLS_WS_SEP}"}"
-        _devtools_ws_launch "${ws_path}"
+    # Arguments that narrow the list to one workspace open it. With no
+    # arguments the list is always shown, even when it has one entry: a bare
+    # open-workspace asks to see what's there (D142).
+    if [[ "${count}" -eq 1 && $# -gt 0 ]]; then
+        _devtools_ws_open "${matches}"
         return $?
     fi
+
+    # "1 workspace in Personal:", "3 workspaces in Personal:".
+    [[ "${count}" -eq 1 ]] && what="workspace${what#workspaces}"
 
     if ! _devtools_ws_have_tty; then
         echo "${count} ${what}:"
         _devtools_ws_print_menu "${matches}"
-        log_error "open-workspace: ${count} workspaces match — name one, for example: open-workspace <context> <name>"
+        log_error "open-workspace: no terminal to ask which — name one, for example: open-workspace <context> <name>"
         return 1
     fi
 
@@ -335,9 +404,7 @@ open-workspace() {
         log_error "open-workspace: ${answer} isn't on the list (1-${count})"
         return 2
     fi
-    ws_path="$(printf '%s\n' "${matches}" | command sed -n "${answer}p")"
-    ws_path="${ws_path##*"${_DEVTOOLS_WS_SEP}"}"
-    _devtools_ws_launch "${ws_path}"
+    _devtools_ws_open "$(printf '%s\n' "${matches}" | command sed -n "${answer}p")"
 }
 
 # _devtools_ws_complete <index> <command> <words...> — tab completion
