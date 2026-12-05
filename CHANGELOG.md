@@ -4,6 +4,8 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
 ### Added
 
 - **`WORKBENCH_WORKSPACE_EDITOR` chooses the editor `open-workspace` uses.**
