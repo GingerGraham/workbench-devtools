@@ -4,6 +4,30 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`WORKBENCH_WORKSPACE_EDITOR` chooses the editor `open-workspace` uses.**
+  Set it in `~/.config/workbench/local/settings.sh` (`code-insiders`,
+  `codium`, `cursor`, …) or for one call
+  (`WORKBENCH_WORKSPACE_EDITOR=code-insiders open-workspace <name>`). If the
+  editor you name isn't installed, `open-workspace` says so instead of using
+  another one.
+
+### Changed
+
+- **`open-workspace` uses stable `code` by default**, and `code-insiders`
+  only when `code` isn't installed. Before, having Insiders installed made it
+  the default. Set `WORKBENCH_WORKSPACE_EDITOR=code-insiders` to keep using
+  Insiders.
+
+### Fixed
+
+- **`open-workspace` with no arguments always shows the list.** With only
+  one workspace it used to open VS Code without a word. That looked like it
+  did nothing when the workspace was already open, because VS Code only
+  focuses the existing window. Every open now prints what it is opening,
+  from where, and in which editor.
+
 ## [1.1.0] - 2026-12-04
 
 ### Added

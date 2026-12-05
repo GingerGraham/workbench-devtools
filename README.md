@@ -47,7 +47,8 @@ then run the installer again. It prints the exact `zypper` commands.
 ## Workspaces
 
 `open-workspace` finds VS Code `*.code-workspace` files beside your projects
-and opens one in `code-insiders` (when installed) or `code`.
+and opens one in VS Code: `code`, or `code-insiders` when `code` isn't
+installed.
 
 It looks in `workspaces/` folders under your projects base (workbench-git's
 `projects_base`, or `~/Projects` without it):
@@ -67,14 +68,31 @@ open-workspace acme github platform    # opens exactly that one
 ```
 
 Matching ignores case. A single word is a Context if one has that name,
-otherwise a workspace name. When only one workspace is left, it opens
-without asking. Tab completion offers Contexts, Providers and names.
+otherwise a workspace name. When the words you give leave only one
+workspace, it opens without asking; with no words, you always get the list.
+Each open prints what it opened and in which editor. Tab completion offers
+Contexts, Providers and names.
 
 For workspace files kept elsewhere, list their folders (colon-separated) in
 `~/.config/workbench/local/settings.sh`. Each is searched recursively:
 
 ```sh
 WORKBENCH_WORKSPACES_EXTRA_DIRS="~/Development/workspaces"
+```
+
+To choose the editor, set `WORKBENCH_WORKSPACE_EDITOR` in the same file. Any
+command that opens a `*.code-workspace` file works (`code-insiders`,
+`codium`, `cursor`). If the editor you name isn't installed, `open-workspace`
+says so instead of using another one.
+
+```sh
+WORKBENCH_WORKSPACE_EDITOR=code-insiders
+```
+
+To try another editor for one call without changing the default:
+
+```sh
+WORKBENCH_WORKSPACE_EDITOR=code-insiders open-workspace workbench
 ```
 
 ## Python manager control
