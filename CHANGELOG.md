@@ -4,6 +4,8 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-08
+
 ### Fixed
 
 - **Tools installed with `npm install -g` under nvm work in a new shell.**
