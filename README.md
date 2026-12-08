@@ -15,6 +15,10 @@ wb add devtools
 
 - Go/Python/Node/Cargo/asdf PATH and environment wiring, loaded
   at tier `env` (before `tools`/`platform`/`distro`/`lazy`).
+- With nvm, the default Node's `bin` directory is on `PATH` from shell
+  start, so tools installed with `npm install -g` (such as `bw`) run before
+  anything has loaded nvm. nvm itself still loads on first use of `nvm`,
+  `node`, `npm` or `npx`.
 - `get-go-version` — prints the active Go toolchain version.
 - `uv` shell completions (version-stamped cache, refreshed on upgrade).
 - `list-edit-releases` — interactive helper.
