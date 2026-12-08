@@ -1,147 +1,86 @@
 # workbench-devtools
 
-General dev-environment tooling — Go, Python (uv/pyenv), Node (nvm) PATH/env
-wiring, plus installers for nvm, Microsoft Edit, jq, uv, and snapd — for the
-[`workbench`](https://github.com/GingerGraham/workbench-core) ecosystem.
+Makes your language tools work in every new shell, opens your VS Code workspaces by name, and installs a few developer tools. It covers Go, Python, Node and Rust, plus nvm, uv, jq, Microsoft Edit and snapd.
 
-An **ecosystem module** (`workbench-core` ARCHITECTURE.md §2) — meaningless
-standalone. Requires `workbench-core` installed first:
+## Why use it
+
+- A tool you installed into your home folder (`go install`, `cargo install`, `npm install -g`) works in a new shell without you editing `~/.bashrc`.
+- Your shell starts quickly. nvm loads the first time you use `nvm`, `node`, `npm` or `npx`, yet tools installed with `npm install -g`, such as `bw`, already work before that.
+- Folders you own go at the end of `PATH`, so a program dropped into one of them cannot replace `ls` or `sudo`.
+- `open-workspace` finds a VS Code workspace by Context and Provider instead of by a path you have to remember.
+- `wb tools install nvm`, `uv`, `jq`, `edit` and `snapd` do the right thing on Fedora, Debian, openSUSE, Arch and macOS, and say what they could not check.
+
+## Install
+
+Needs [workbench-core](https://github.com/GingerGraham/workbench-core) only. Only the `full` bundle includes it, so most people add it with `wb add`.
 
 ```sh
 wb add devtools
 ```
 
-## What this gives you
+New to workbench? Start with [Getting started](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/getting-started.md).
 
-- Go/Python/Node/Cargo/asdf PATH and environment wiring, loaded
-  at tier `env` (before `tools`/`platform`/`distro`/`lazy`).
-- With nvm, the default Node's `bin` directory is on `PATH` from shell
-  start, so tools installed with `npm install -g` (such as `bw`) run before
-  anything has loaded nvm. nvm itself still loads on first use of `nvm`,
-  `node`, `npm` or `npx`.
-- `get-go-version` — prints the active Go toolchain version.
-- `uv` shell completions (version-stamped cache, refreshed on upgrade).
-- `list-edit-releases` — interactive helper.
-- `open-workspace` — open a VS Code `*.code-workspace` file by Context,
-  Provider and name; see [Workspaces](#workspaces).
-- Installers for `nvm`, `edit` (Microsoft Edit), `jq`, `uv` and `snapd` —
-  run `wb tools install <name>` (and `wb tools upgrade <name>` later).
+## Quick start
 
-The `flatpak` installer lives in `workbench-desktop` instead: Flatpak exists
-specifically to distribute GUI applications, so it belongs with its
-consumers rather than here.
+```sh
+wb tools install nvm         # Node, through nvm, with the current LTS as the default
+wb tools install uv          # Python tooling
+get-go-version               # the Go version on your PATH, if you have Go
+open-workspace               # list your *.code-workspace files and pick one
+open-workspace acme github platform   # open one by Context, Provider and name
+wb functions                 # everything this module defines
+```
 
-## Installer options
+## What it does
 
-Installers take no arguments (workbench-core `docs/decisions-log.md` D102).
-Options are environment variables:
+### Language environments
 
-| Variable | Installer | Effect |
+When a shell starts, the module looks for Go, pyenv and Cargo in their usual home-folder places and puts their `bin` folders on `PATH`. It also loads asdf if you have it. Nothing is created and nothing is installed. See [Languages](docs/languages.md).
+
+### Node and nvm
+
+nvm is slow to load, so the module replaces `nvm`, `node`, `npm` and `npx` with stand-ins that load it on first use. It also puts your default Node's `bin` folder on `PATH` straight away, so global npm tools run before nvm has loaded. See [Languages](docs/languages.md#node-and-nvm).
+
+### Python managers
+
+Without any setting, the module only adds `~/.pyenv/bin` to `PATH`. Choosing between uv and pyenv shims is something you opt in to, from `settings.sh`. See [Languages](docs/languages.md#python).
+
+### Workspaces
+
+`open-workspace` looks for `*.code-workspace` files in `workspaces/` folders under your projects folder, and opens the one you pick or name. See [Workspaces](docs/workspaces.md).
+
+### Installers
+
+Five installers: `nvm`, `edit`, `jq`, `uv` and `snapd`. Run `wb tools install <name>`, and the same command again to upgrade. Downloads are checked against a published SHA-256 where one exists, and nvm's own install script is not checked. See [Reference](docs/reference.md#installers).
+
+## Guides
+
+| Page | Read it when | In the shell |
 |---|---|---|
-| `EDIT_VERSION` | `edit` | Install that release instead of the latest, e.g. `EDIT_VERSION=v2.0.0 wb tools install edit`. `list-edit-releases` shows recent tags. |
-| `WORKBENCH_ALLOW_AUR` | `snapd` | On Arch, snapd comes only from the AUR. Set `WORKBENCH_ALLOW_AUR=true` in `~/.config/workbench/local/settings.sh` to let the installer build it (with `yay`, or `makepkg`). Without it, the installer prints the command to run yourself and stops (D100). |
+| [Languages](docs/languages.md) | A tool is not found, or you want to know what is on `PATH` and why. | `wb module docs devtools languages` |
+| [Workspaces](docs/workspaces.md) | You open VS Code workspaces and want to do it by name. | `wb module docs devtools workspaces` |
+| [Reference](docs/reference.md) | You want every function, installer, setting and file. | `wb module docs devtools reference` |
+| [Upgrading](docs/upgrading.md) | You used an older version, or tfenv. | `wb module docs devtools upgrading` |
 
-On openSUSE, `wb tools install snapd` needs the `snappy` repository added
-first. It doesn't add it for you: there's no pinned key for that repository,
-and auto-importing whatever key it serves would make that key trusted for
-every package. Add it and accept its key yourself
-([snapcraft.io/docs/installing-snap-on-opensuse](https://snapcraft.io/docs/installing-snap-on-opensuse)),
-then run the installer again. It prints the exact `zypper` commands.
+## Works with
 
-## Workspaces
+- [workbench-git](https://github.com/GingerGraham/workbench-git): `open-workspace` searches the same `<Context>/<Provider>` folders as your projects. See [Projects](https://github.com/GingerGraham/workbench-git/blob/main/docs/projects.md).
+- [workbench-gpg](https://github.com/GingerGraham/workbench-gpg): the Bitwarden CLI (`bw`) installed through npm needs the Node that nvm provides. See [Password managers](https://github.com/GingerGraham/workbench-gpg/blob/main/docs/password-managers.md).
+- [workbench-ai](https://github.com/GingerGraham/workbench-ai): its tools install through npm and uv, so they need `wb tools install nvm` and `uv` from this module.
+- [workbench-iac](https://github.com/GingerGraham/workbench-iac): `wb tools install terraform` and `tenv` live there. This module no longer manages tfenv. See [Upgrading](docs/upgrading.md).
+- [workbench-desktop](https://github.com/GingerGraham/workbench-desktop): the `flatpak` installer lives there, with the apps that use it.
+- [workbench-shell](https://github.com/GingerGraham/workbench-shell): `open-workspace` used to live there. See its [upgrading page](https://github.com/GingerGraham/workbench-shell/blob/main/docs/upgrading.md).
+- [workbench-distro](https://github.com/GingerGraham/workbench-distro): on macOS, `wb tools install jq` needs Homebrew, and that module installs it.
 
-`open-workspace` finds VS Code `*.code-workspace` files beside your projects
-and opens one in VS Code: `code`, or `code-insiders` when `code` isn't
-installed.
+## Requirements
 
-It looks in `workspaces/` folders under your projects base (workbench-git's
-`projects_base`, or `~/Projects` without it):
+Needs workbench-core only. Bash or zsh, on Linux or macOS.
 
-```
-~/Projects/workspaces/                       shared by every Context
-~/Projects/<Context>/workspaces/             one Context
-~/Projects/<Context>/<Provider>/workspaces/  one Context and Provider
-```
+- Every language tool is optional. A folder that does not exist is skipped.
+- The installers need `curl`. `edit` and `uv` also need `tar`. Installing a distro package needs `sudo`, or `run0` where `sudo` is not available to you.
+- On macOS, `jq` installs through Homebrew.
+- `open-workspace` needs VS Code (`code` or `code-insiders`), or the editor you name in `WORKBENCH_WORKSPACE_EDITOR`.
 
-```sh
-open-workspace                         # list everything, pick one
-open-workspace acme                    # just the Acme Context
-open-workspace acme github             # just Acme/GitHub
-open-workspace platform                # opens it if the name is unique
-open-workspace acme github platform    # opens exactly that one
-```
+## Working on this module
 
-Matching ignores case. A single word is a Context if one has that name,
-otherwise a workspace name. When the words you give leave only one
-workspace, it opens without asking; with no words, you always get the list.
-Each open prints what it opened and in which editor. Tab completion offers
-Contexts, Providers and names.
-
-For workspace files kept elsewhere, list their folders (colon-separated) in
-`~/.config/workbench/local/settings.sh`. Each is searched recursively:
-
-```sh
-WORKBENCH_WORKSPACES_EXTRA_DIRS="~/Development/workspaces"
-```
-
-To choose the editor, set `WORKBENCH_WORKSPACE_EDITOR` in the same file. Any
-command that opens a `*.code-workspace` file works (`code-insiders`,
-`codium`, `cursor`). If the editor you name isn't installed, `open-workspace`
-says so instead of using another one.
-
-```sh
-WORKBENCH_WORKSPACE_EDITOR=code-insiders
-```
-
-To try another editor for one call without changing the default:
-
-```sh
-WORKBENCH_WORKSPACE_EDITOR=code-insiders open-workspace workbench
-```
-
-## Python manager control
-
-`_dotfiles_init_python_manager` (in `shell/development.sh`) is defined but
-**not** auto-invoked. The precursor's `loader.sh` called it explicitly after
-sourcing local overrides, so a user's manager preference could still steer
-pyenv-shim initialisation; `workbench-core`'s loader has no equivalent
-"run this after local overrides" hook for module-registered content. If you
-want pyenv shims initialised, opt in from your own
-`~/.config/workbench/local/settings.sh`:
-
-```sh
-WORKBENCH_PYTHON_MANAGER=pyenv
-command -v _dotfiles_init_python_manager &>/dev/null && _dotfiles_init_python_manager
-```
-
-The `command -v` guard is needed: the loader sources `settings.sh` once
-before the module tiers, when the function isn't defined yet, and again
-after them, when it is. Unguarded, the first pass prints an error on every
-shell start.
-
-`WORKBENCH_PYTHON_MANAGER` accepts `auto` (default — pyenv shims only if
-`uv` is absent), `uv`, `pyenv`, or `both`.
-
-## Requires
-
-Nothing at install time — each tool is installed on demand with
-`wb tools install <name>`.
-
-## tfenv and tenv
-
-workbench no longer manages tfenv (D103). `wb tools install terraform`
-(workbench-iac) installs terraform directly, and `wb tools install tenv`
-installs tenv. To keep using tfenv, put it on `PATH` yourself in
-`~/.config/workbench/local/settings.sh`:
-
-```sh
-[ -d "$HOME/.tfenv/bin" ] && PATH="$HOME/.tfenv/bin:$PATH"
-```
-
-This module no longer turns on tenv's auto-install. To have tenv install
-missing versions on demand, set it yourself in
-`~/.config/workbench/local/settings.sh`:
-
-```sh
-export TENV_AUTO_INSTALL=true
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md). Design notes are in [docs/dev/notes.md](docs/dev/notes.md).
