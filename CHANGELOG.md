@@ -4,6 +4,15 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Tools installed with `npm install -g` under nvm work in a new shell.**
+  The lazy nvm stubs left the default Node's `bin` directory off `PATH`
+  until an `nvm`, `node`, `npm` or `npx` command ran. Until then `bw` and
+  other npm-global tools were "command not found", and `wb tools list
+  --status` showed them as not installed. The directory is now added at
+  shell start without loading nvm (workbench-core D147).
+
 ## [1.2.0] - 2026-12-05
 
 ### Added

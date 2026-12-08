@@ -115,6 +115,49 @@ export NVM_DIR="${NVM_DIR:-${HOME}/.nvm}"
 # (workbench-core docs/decisions-log.md D94).
 _nvm_present() { [[ -s "${NVM_DIR}/nvm.sh" ]]; }
 
+# _wb_nvm_default_bin
+# Prints the bin directory of the Node that nvm.sh activates on load (the
+# `default` alias), without sourcing nvm.sh, or nothing when there is no
+# default, it is `system`, or the version it names isn't installed. Follows
+# alias files the way nvm does (alias/default -> alias/lts/* ->
+# alias/lts/jod -> v22.20.0, at most 5 hops). A partial version (22, 22.11)
+# or node/stable picks the highest installed match, numerically.
+# Sourced by bash and zsh: no globs (zsh errors on no match), only `find`.
+_wb_nvm_default_bin() {
+    local target="" next="" hops=0 versions_dir="${NVM_DIR}/versions/node" want="" best=""
+    [[ -r "${NVM_DIR}/alias/default" ]] || return 0
+    read -r target < "${NVM_DIR}/alias/default" || true
+    [[ -n "${target}" ]] || return 0
+    while [[ "${hops}" -lt 5 && -f "${NVM_DIR}/alias/${target}" ]]; do
+        next=""
+        read -r next < "${NVM_DIR}/alias/${target}" || true
+        [[ -n "${next}" && "${next}" != "${target}" ]] || return 0
+        target="${next}"
+        hops=$((hops + 1))
+    done
+    target="${target#v}"
+    case "${target}" in
+        node|stable) want="" ;;
+        [0-9]*)      want="${target}" ;;
+        *)           return 0 ;;
+    esac
+    if [[ -n "${want}" && -d "${versions_dir}/v${want}/bin" ]]; then
+        printf '%s\n' "${versions_dir}/v${want}/bin"
+        return 0
+    fi
+    [[ -d "${versions_dir}" ]] || return 0
+    best="$(command find "${versions_dir}" -mindepth 1 -maxdepth 1 -type d -name 'v*' 2>/dev/null \
+        | sed 's|.*/v||' \
+        | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+        | awk -v want="${want}" 'want == "" || $0 == want || index($0, want ".") == 1' \
+        | sort -t. -k1,1n -k2,2n -k3,3n \
+        | tail -n 1)"
+    if [[ -n "${best}" && -d "${versions_dir}/v${best}/bin" ]]; then
+        printf '%s\n' "${versions_dir}/v${best}/bin"
+    fi
+    return 0
+}
+
 # Skip the stubs when nvm is already active in this shell — the user's own rc
 # sourced it (possibly from a different NVM_DIR than ${NVM_DIR} here), so a
 # real `nvm` function exists and node's bin directory is on PATH. Stubs would
@@ -140,6 +183,28 @@ if [[ -s "${NVM_DIR}/nvm.sh" ]] \
     node() { _load_nvm; node "$@"; }
     npm()  { _load_nvm; npm  "$@"; }
     npx()  { _load_nvm; npx  "$@"; }
+
+    # The stubs load nvm on first use, but tools installed with
+    # `npm install -g` (bw, copilot) live in the default Node's bin
+    # directory, which nothing puts on PATH until then: they were "command
+    # not found", and their installed-<name> predicates said not installed
+    # (workbench-core D147). Add it now, without sourcing nvm.sh.
+    #
+    # At the FRONT, unlike _wb_dev_path_append's user-owned directories,
+    # because that is where nvm.sh puts it on load: a global tool's
+    # `#!/usr/bin/env node` then finds this Node rather than an older distro
+    # one, and nvm's own `nvm use` replaces this entry in place. (Its
+    # nvm_change_path prepends a second copy when a system bin directory
+    # comes before the first nvm entry, so an appended entry would be
+    # duplicated on first use.) Only when missing, so a reload adds nothing.
+    _wb_nvm_bin="$(_wb_nvm_default_bin)"
+    if [[ -n "${_wb_nvm_bin}" ]]; then
+        case ":${PATH}:" in
+            *":${_wb_nvm_bin}:"*) ;;
+            *) PATH="${_wb_nvm_bin}${PATH:+:${PATH}}" ;;
+        esac
+    fi
+    unset _wb_nvm_bin
 fi
 
 # ── Cargo (Rust) ──
@@ -149,5 +214,5 @@ _wb_dev_path_append "${HOME}/.cargo/bin"
 # shellcheck disable=SC1091
 [[ -s "${HOME}/.asdf/asdf.sh" ]] && source "${HOME}/.asdf/asdf.sh"
 
-unset -f _wb_dev_path_append
+unset -f _wb_dev_path_append _wb_nvm_default_bin
 export PATH

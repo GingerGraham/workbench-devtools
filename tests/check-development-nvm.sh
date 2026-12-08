@@ -133,6 +133,170 @@ for sh in bash zsh; do
     done
 done
 
+# ── Default Node's bin directory on PATH (workbench-core D147) ───────────────
+# Tools installed with `npm install -g` live in the default Node's bin
+# directory. The stubs must put it on PATH without loading nvm.sh.
+
+# _make_nvm_fixture <nvm-dir>
+# Four installed versions, the lts/* -> lts/jod -> v22.20.0 alias chain, and
+# a fake `bw` in v22.20.0/bin. alias/default is left for each case to write.
+_make_nvm_fixture() {
+    local dir="$1" v
+    rm -rf "${dir}"
+    for v in v20.18.0 v22.9.0 v22.20.0 v24.1.0; do
+        mkdir -p "${dir}/versions/node/${v}/bin"
+    done
+    mkdir -p "${dir}/alias/lts"
+    echo '# fake nvm.sh' > "${dir}/nvm.sh"
+    echo 'lts/jod' > "${dir}/alias/lts/*"
+    echo 'v22.20.0' > "${dir}/alias/lts/jod"
+    printf '#!/bin/sh\necho fake bw\n' > "${dir}/versions/node/v22.20.0/bin/bw"
+    chmod +x "${dir}/versions/node/v22.20.0/bin/bw"
+}
+
+# _path_probe <shell> <nvm-dir> <setup-snippet> <repeat-count>
+# Sources development.sh <repeat-count> times under <shell> with NVM_DIR set,
+# then prints three lines: PATH=<path>, BW=<command -v bw>, HELPER=<yes|no>.
+_path_probe() {
+    local sh="$1" nvm_dir="$2" setup="$3" repeat="${4:-1}"
+    # shellcheck disable=SC2016 # expanded by the inner shell, not here
+    env -i PATH="${PATH}" HOME="${HOME_DIR}" NVM_DIR="${nvm_dir}" SETUP="${setup}" DEV_SH="${DEV_SH}" REPEAT="${repeat}" \
+        "${sh}" -c '
+            log_debug() { :; }
+            eval "${SETUP}"
+            i=0
+            while [ "${i}" -lt "${REPEAT}" ]; do
+                . "${DEV_SH}" >/dev/null 2>&1
+                i=$((i + 1))
+            done
+            echo "PATH=${PATH}"
+            echo "BW=$(command -v bw 2>/dev/null)"
+            if declare -f _wb_nvm_default_bin >/dev/null 2>&1; then echo "HELPER=yes"; else echo "HELPER=no"; fi
+        ' 2>&1
+}
+
+_line() { # _line <output> <name>  -> the value of the NAME=value line
+    printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1
+}
+
+NVM_FIX="${WORK}/nvm-fixture"
+VERSIONS="${NVM_FIX}/versions/node"
+
+for sh in bash zsh; do
+    if ! command -v "${sh}" >/dev/null 2>&1; then
+        echo "SKIP: ${sh} not installed -- development.sh default-Node PATH checks"
+        continue
+    fi
+
+    # The PATH this shell ends up with when nvm has no default alias: what
+    # every "PATH unchanged" case below is compared with. (development.sh
+    # may add other entries of its own on a host that has Go installed.)
+    _make_nvm_fixture "${NVM_FIX}"
+    baseline="$(_line "$(_path_probe "${sh}" "${NVM_FIX}" ':' 1)" PATH)"
+
+    # _expect_first <label> <alias/default content> <expected bin dir>
+    _expect_first() {
+        local label="$1" content="$2" want="$3" out got
+        _make_nvm_fixture "${NVM_FIX}"
+        printf '%s\n' "${content}" > "${NVM_FIX}/alias/default"
+        out="$(_path_probe "${sh}" "${NVM_FIX}" ':' 1)"
+        got="$(_line "${out}" PATH)"
+        if [[ "${got%%:*}" == "${want}" ]]; then
+            ok "${sh}: default '${content}' puts ${want#"${VERSIONS}/"} first on PATH (${label})"
+        else
+            fail "${sh}: default '${content}' (${label}): first PATH entry '${got%%:*}', wanted '${want}'"
+        fi
+    }
+
+    # _expect_unchanged <label> <alias/default content, or NONE for no file>
+    _expect_unchanged() {
+        local label="$1" content="$2" out got
+        _make_nvm_fixture "${NVM_FIX}"
+        [[ "${content}" == "NONE" ]] || printf '%s\n' "${content}" > "${NVM_FIX}/alias/default"
+        out="$(_path_probe "${sh}" "${NVM_FIX}" ':' 1)"
+        got="$(_line "${out}" PATH)"
+        if [[ "${got}" == "${baseline}" ]]; then
+            ok "${sh}: PATH is unchanged for ${label}"
+        else
+            fail "${sh}: PATH changed for ${label}: '${got}' (baseline '${baseline}')"
+        fi
+    }
+
+    # 1. lts/* -> lts/jod -> v22.20.0: first on PATH, and bw is found.
+    _make_nvm_fixture "${NVM_FIX}"
+    echo 'lts/*' > "${NVM_FIX}/alias/default"
+    out="$(_path_probe "${sh}" "${NVM_FIX}" ':' 1)"
+    got="$(_line "${out}" PATH)"
+    if [[ "${got%%:*}" == "${VERSIONS}/v22.20.0/bin" ]]; then
+        ok "${sh}: default lts/* follows the alias chain to v22.20.0 and puts its bin first on PATH"
+    else
+        fail "${sh}: default lts/*: first PATH entry '${got%%:*}'"
+    fi
+    if [[ "$(_line "${out}" BW)" == "${VERSIONS}/v22.20.0/bin/bw" ]]; then
+        ok "${sh}: bw (installed with npm install -g) is found before nvm loads"
+    else
+        fail "${sh}: bw not found on PATH: '$(_line "${out}" BW)'"
+    fi
+
+    # 2. A partial version picks the highest match numerically (22.20 > 22.9).
+    _expect_first "numeric sort, not lexical" "22" "${VERSIONS}/v22.20.0/bin"
+    # 3. An exact version, with and without the leading v.
+    _expect_first "exact" "v20.18.0" "${VERSIONS}/v20.18.0/bin"
+    _expect_first "exact, no leading v" "20.18.0" "${VERSIONS}/v20.18.0/bin"
+    # 4. node / stable: the highest installed.
+    _expect_first "highest installed" "node" "${VERSIONS}/v24.1.0/bin"
+    _expect_first "highest installed" "stable" "${VERSIONS}/v24.1.0/bin"
+
+    # 5. Nothing to add: system, not installed, a missing alias, an empty
+    #    file, no file at all.
+    _expect_unchanged "default 'system'" "system"
+    _expect_unchanged "default '21' (not installed)" "21"
+    _expect_unchanged "default 'lts/missing'" "lts/missing"
+    _expect_unchanged "an empty alias/default" ""
+    _expect_unchanged "no alias/default file" "NONE"
+
+    # 6. An alias loop ends, and PATH is unchanged.
+    _make_nvm_fixture "${NVM_FIX}"
+    echo a > "${NVM_FIX}/alias/default"
+    echo b > "${NVM_FIX}/alias/a"
+    echo a > "${NVM_FIX}/alias/b"
+    out="$(_path_probe "${sh}" "${NVM_FIX}" ':' 1)"
+    if [[ "$(_line "${out}" PATH)" == "${baseline}" ]]; then
+        ok "${sh}: an alias loop ends and leaves PATH unchanged"
+    else
+        fail "${sh}: alias loop: $(_line "${out}" PATH)"
+    fi
+
+    # 7. Sourced twice: the entry appears once.
+    _make_nvm_fixture "${NVM_FIX}"
+    echo 'lts/*' > "${NVM_FIX}/alias/default"
+    out="$(_path_probe "${sh}" "${NVM_FIX}" ':' 2)"
+    count="$(_line "${out}" PATH | tr ':' '\n' | grep -c -F "${VERSIONS}/v22.20.0/bin")"
+    if [[ "${count}" == "1" ]]; then
+        ok "${sh}: sourced twice, the default Node's bin directory is on PATH once"
+    else
+        fail "${sh}: sourced twice, the directory appears ${count} times"
+    fi
+
+    # 8. nvm already loaded (a real nvm function, or NVM_BIN): PATH unchanged.
+    for loaded in "${REAL_NVM}" 'export NVM_BIN=/somewhere/node/bin'; do
+        out="$(_path_probe "${sh}" "${NVM_FIX}" "${loaded}" 1)"
+        if [[ "$(_line "${out}" PATH)" != *"${VERSIONS}"* ]]; then
+            ok "${sh}: nvm already loaded: the default Node's bin directory is not added (${loaded%%[ =]*})"
+        else
+            fail "${sh}: nvm already loaded, but PATH changed: $(_line "${out}" PATH)"
+        fi
+    done
+
+    # 9. The helper does not outlive development.sh.
+    if [[ "$(_line "${out}" HELPER)" == "no" ]] \
+        && [[ "$(_line "$(_path_probe "${sh}" "${NVM_FIX}" ':' 1)" HELPER)" == "no" ]]; then
+        ok "${sh}: _wb_nvm_default_bin is not defined after sourcing"
+    else
+        fail "${sh}: _wb_nvm_default_bin is still defined after sourcing"
+    fi
+done
+
 echo
 echo "==============================="
 echo "Total OK/FAIL checks: ${check_no}, failed: ${FAILED}"
