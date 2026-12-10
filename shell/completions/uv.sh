@@ -2,7 +2,12 @@
 # uv completions — version-stamped cache.
 
 _uv_cache_dir="${XDG_CACHE_HOME:-${HOME}/.cache}/workbench/completions"
-_uv_version="$(uv --version 2>/dev/null | awk '{print $2}')"
+# command -v first: running a missing tool hands control to the distro's
+# command-not-found handler, which on Fedora asks to install it (D151).
+_uv_version=""
+if command -v uv &>/dev/null; then
+    _uv_version="$(uv --version 2>/dev/null | awk '{print $2}')"
+fi
 
 if [[ -n "${_uv_version}" ]]; then
     _uv_cache="${_uv_cache_dir}/uv.${WORKBENCH_SHELL}.${_uv_version}.sh"
