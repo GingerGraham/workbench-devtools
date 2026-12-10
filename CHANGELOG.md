@@ -4,6 +4,8 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-10
+
 ### Fixed
 
 - Opening a shell no longer makes the distro offer to install `uv` when it isn't installed (Fedora's PackageKit prompt).
