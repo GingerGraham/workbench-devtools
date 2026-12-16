@@ -4,6 +4,8 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-16
+
 ### Fixed
 
 - `install-edit` and `install-snapd` no longer occasionally misread a valid `EDIT_VERSION` or an openSUSE Tumbleweed host as the wrong value on a slow machine. A text check that piped into `grep -q` could fail at random under `set -o pipefail`; it now reads the text directly.
