@@ -440,7 +440,7 @@ install-edit() {
     # EDIT_VERSION=v2.0.0 wb tools install edit pins a release (D102).
     local api_response ver api_url="https://api.github.com/repos/microsoft/edit/releases/latest"
     if [[ -n "${EDIT_VERSION:-}" ]]; then
-        printf '%s' "${EDIT_VERSION}" | grep -Eq '^v?[0-9]+(\.[0-9]+)*$' \
+        grep -Eq '^v?[0-9]+(\.[0-9]+)*$' <<< "${EDIT_VERSION}" \
             || { log_error "edit: EDIT_VERSION must look like v2.0.0, not '${EDIT_VERSION}'"; return 1; }
         api_url="https://api.github.com/repos/microsoft/edit/releases/tags/${EDIT_VERSION}"
     fi
@@ -667,7 +667,7 @@ install-snapd() {
                 # shellcheck disable=SC1091
                 os_name="$(. /etc/os-release 2>/dev/null && echo "${NAME:-}")"
 
-                if echo "${os_name}" | grep -qi 'tumbleweed'; then
+                if grep -qi 'tumbleweed' <<< "${os_name}"; then
                     opensuse_repo_url="https://download.opensuse.org/repositories/system:/snappy/openSUSE_Tumbleweed/"
                 else
                     # Leap (and any other SUSE variant) — version-specific URL
@@ -734,7 +734,7 @@ install-snapd() {
         local os_name
         # shellcheck disable=SC1091
         os_name="$(. /etc/os-release 2>/dev/null && echo "${NAME:-}")"
-        if echo "${os_name}" | grep -qi 'tumbleweed'; then
+        if grep -qi 'tumbleweed' <<< "${os_name}"; then
             if ! systemctl is-enabled snapd.apparmor &>/dev/null; then
                 log_info "snapd: enabling snapd.apparmor (Tumbleweed)..."
                 ${elevation_cmd} systemctl enable --now snapd.apparmor

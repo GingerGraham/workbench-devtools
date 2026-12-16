@@ -137,7 +137,7 @@ expect_rc() {
     rm -f "${WORK}/opened"
     out="$(run "${sh}" "open-workspace $*")"
     rc=$?
-    if [[ "${rc}" -eq "${want}" && -z "$(opened)" ]] && printf '%s\n' "${out}" | grep -Eq -- "${pat}"; then
+    if [[ "${rc}" -eq "${want}" && -z "$(opened)" ]] && grep -Eq -- "${pat}" <<< "${out}"; then
         ok "${sh}: ${label}"
     else
         fail "${sh}: ${label} — rc=${rc} (want ${want}), opened '$(opened)', output:"
@@ -273,19 +273,19 @@ for sh in ${SHELLS}; do
 
     # Completion.
     c1="$(run "${sh}" '_devtools_ws_complete 1 open-workspace ""')"
-    if printf '%s\n' "${c1}" | grep -qx "Personal	context" \
-        && printf '%s\n' "${c1}" | grep -qx "Acme Corp	context" \
-        && printf '%s\n' "${c1}" | grep -qx "workbench	Personal/GitHub" \
-        && printf '%s\n' "${c1}" | grep -qx "notes	workspace" \
+    if grep -qx "Personal	context" <<< "${c1}" \
+        && grep -qx "Acme Corp	context" <<< "${c1}" \
+        && grep -qx "workbench	Personal/GitHub" <<< "${c1}" \
+        && grep -qx "notes	workspace" <<< "${c1}" \
         && [[ "$(printf '%s\n' "${c1}" | grep -c '^platform	')" -eq 1 ]]; then
         ok "${sh}: completion, word 1: Contexts and names, each once"
     else
         fail "${sh}: completion word 1:"; printf '%s\n' "${c1}"
     fi
     c2="$(run "${sh}" '_devtools_ws_complete 2 open-workspace personal ""')"
-    if printf '%s\n' "${c2}" | grep -qx "GitHub	provider" \
-        && printf '%s\n' "${c2}" | grep -qx "home-lab	Personal" \
-        && ! printf '%s\n' "${c2}" | grep -q "^platform"; then
+    if grep -qx "GitHub	provider" <<< "${c2}" \
+        && grep -qx "home-lab	Personal" <<< "${c2}" \
+        && ! grep -q "^platform" <<< "${c2}"; then
         ok "${sh}: completion, word 2: that Context's Providers and names"
     else
         fail "${sh}: completion word 2:"; printf '%s\n' "${c2}"
