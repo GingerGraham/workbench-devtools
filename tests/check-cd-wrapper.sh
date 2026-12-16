@@ -82,13 +82,13 @@ check_file() {
     out="$(fixture_source "${file}")"
     sourcing="${out%%--- FUNCTIONS DEFINED BY THE FILE ---*}"
     bodies="${out#*--- FUNCTIONS DEFINED BY THE FILE ---}"
-    if printf '%s\n' "${sourcing}" | grep -Eq "${MARKERS_RE}"; then
+    if grep -Eq "${MARKERS_RE}" <<< "${sourcing}"; then
         fail "${label}: a host alias or wrapper ran while sourcing:"
         printf '%s\n' "${sourcing}" | grep -E "${MARKERS_RE}" | sort | uniq -c
     else
         ok "${label}: no host alias or wrapper ran while sourcing"
     fi
-    if printf '%s\n' "${bodies}" | grep -Eq "${MARKERS_RE}"; then
+    if grep -Eq "${MARKERS_RE}" <<< "${bodies}"; then
         fail "${label}: a host alias is baked into a function the file defines:"
         printf '%s\n' "${bodies}" | grep -E "${MARKERS_RE}" | sort | uniq -c
     else
@@ -114,7 +114,7 @@ else
     printf '%s\n' "${bare_out}"
 fi
 guarded_out="$(fixture_source "${WORK}/guarded-sample.sh")"
-if printf '%s\n' "${guarded_out}" | grep -Eq "${MARKERS_RE}"; then
+if grep -Eq "${MARKERS_RE}" <<< "${guarded_out}"; then
     fail "self-test: builtin cd / command ls|cp|find still picked up an alias text:"
     printf '%s\n' "${guarded_out}"
 else
