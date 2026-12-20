@@ -82,7 +82,7 @@ Six installers: `nvm`, `edit`, `jq`, `uv`, `mise` and `snapd`. Run `wb tools ins
 Needs workbench-core only. Bash or zsh, on Linux or macOS.
 
 - Every language tool is optional. A folder that does not exist is skipped.
-- The installers need `curl`. `edit`, `uv` and `mise` also need `tar`, and `mise` needs `gpg` and `gpgv` (the `gnupg` package) on its release route. Installing a distro package needs `sudo`, or `run0` where `sudo` is not available to you.
+- The installers need `curl`. `edit`, `uv` and `mise` also need `tar`, and `mise` needs `gpg` (the `gnupg` package) on its release route. Installing a distro package needs `sudo`, or `run0` where `sudo` is not available to you.
 - On macOS, `jq` installs through Homebrew.
 - `open-workspace` needs VS Code (`code` or `code-insiders`), or the editor you name in `WORKBENCH_WORKSPACE_EDITOR`.
 

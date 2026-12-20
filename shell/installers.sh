@@ -641,7 +641,7 @@ installed-uv() {
 # The release route downloads from github.com only and checks the archive
 # against SHASUMS256.asc, which mise clearsigns with its release GPG key. The
 # key is embedded below and pinned by fingerprint; the user's keyring is
-# never read or written. The hash comes from the text gpgv verified, never
+# never read or written. The hash comes from the text gpg verified, never
 # from a separately downloaded SHASUMS256.txt.
 #
 # Routes: an existing ~/.local/bin/mise is upgraded in place (that is where
@@ -733,13 +733,13 @@ _MISE_PIN_MARKER="# Managed by workbench-devtools (mise-pin). mise-unpin removes
 
 # _mise_verify_sums <asc-file> <out-file>
 # Verifies the clearsigned <asc-file> against the embedded key in a throwaway
-# keyring and writes the signed text to <out-file>. Succeeds only when gpgv
+# keyring and writes the signed text to <out-file>. Succeeds only when gpg
 # reports VALIDSIG whose primary-key fingerprint is the pin, with no bad,
 # expired or revoked signature reported.
 _mise_verify_sums() {
     local asc="$1" out="$2" gnupg_home status primary rc
-    if ! command -v gpg &>/dev/null || ! command -v gpgv &>/dev/null; then
-        log_error "mise: gpg and gpgv are required to verify the release (install the gnupg package)"
+    if ! command -v gpg &>/dev/null; then
+        log_error "mise: gpg is required to verify the release (install the gnupg package)"
         return 1
     fi
     gnupg_home="$(mktemp -d)" || return 1
@@ -750,8 +750,12 @@ _mise_verify_sums() {
         return 1
     fi
     rm -f "${out}"
-    status="$(gpgv --homedir "${gnupg_home}" --keyring "${gnupg_home}/mise.gpg" \
-        --status-fd 1 --output "${out}" "${asc}" 2>/dev/null)"
+    # gpg, not gpgv: gpgv 2.5 ignores --output and writes no signed text. The
+    # options keep gpg to the one keyring: no default keyring, no key
+    # retrieval, no dirmngr.
+    status="$(gpg --homedir "${gnupg_home}" --batch --no-tty --disable-dirmngr \
+        --no-auto-key-retrieve --no-default-keyring --keyring "${gnupg_home}/mise.gpg" \
+        --status-fd 1 --output "${out}" --decrypt "${asc}" 2>/dev/null)"
     rc=$?
     rm -rf "${gnupg_home}"
 

@@ -35,7 +35,7 @@ unset _tool _name
 # loop above can miss it. Add a small wrapper per GnuPG tool that runs the
 # host's own binary by absolute path; a symlink would break the tools' search
 # for each other next to themselves.
-for _name in gpg gpgv gpgconf gpg-agent dirmngr gpg-connect-agent; do
+for _name in gpg gpgconf gpg-agent dirmngr gpg-connect-agent; do
     _host_tool="$(command -v "${_name}" 2>/dev/null || true)"
     if [[ -n "${_host_tool}" && ! -e "${SANDBOX_BIN}/${_name}" ]]; then
         printf '#!/bin/sh\nexec "%s" "$@"\n' "${_host_tool}" > "${SANDBOX_BIN}/${_name}"
@@ -380,18 +380,18 @@ fi
 
 # ── Signature checks, with throwaway keys ──
 
-if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
+if command -v gpg &>/dev/null; then
     GPGT="${WORK}/gpgtest"
     # A short path outside ${WORK}: gpg-agent's socket lives in the home
     # directory on macOS, and socket paths are limited to about 100 characters.
     GPG_HOME="$(mktemp -d /tmp/wbgpg.XXXXXX)"
-    trap 'rm -rf "${WORK}" "${GPG_HOME}"' EXIT
+    # Stop the agent that key generation started before removing its home.
+    trap 'gpgconf --homedir "${GPG_HOME}" --kill gpg-agent 2>/dev/null; rm -rf "${WORK}" "${GPG_HOME}"' EXIT
     mkdir -p "${GPGT}"
     for _k in a b; do
         gpg --homedir "${GPG_HOME}" --batch --passphrase '' --quick-gen-key "mise test ${_k} <${_k}@example.invalid>" ed25519 sign never >/dev/null 2>&1
     done
     unset _k
-    echo "DIAGPRE: $(ls "${GPG_HOME}" | head; gpg --homedir "${GPG_HOME}" --list-keys --with-colons 2>&1 | head -20)"
     KEY_A_FPR="$(gpg --homedir "${GPG_HOME}" --list-keys --with-colons "a@example.invalid" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')"
     KEY_B_FPR="$(gpg --homedir "${GPG_HOME}" --list-keys --with-colons "b@example.invalid" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')"
     gpg --homedir "${GPG_HOME}" --batch --armor --export "${KEY_A_FPR}" > "${GPGT}/key-a.asc" 2>/dev/null
@@ -415,8 +415,6 @@ if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
     gpg --homedir "${GPG_HOME}" --batch --local-user "${KEY_B_FPR}" --clearsign --output "${GPGT}/sums-b.asc" "${GPGT}/SHASUMS256.txt" 2>/dev/null
     # The signed body changed (a character added to its first line), signature
     # left as it was. Line 4 is the first line after the armor headers.
-    echo "DIAG: $(ls -l "${GPGT}"; head -3 "${GPGT}/sums-a.asc"; gpg --homedir "${GPG_HOME}" --batch --dearmor --output "${GPGT}/k.gpg" "${GPGT}/key-a.asc" 2>&1; gpgv --homedir "${GPG_HOME}" --keyring "${GPGT}/k.gpg" --status-fd 1 --output "${GPGT}/o.txt" "${GPGT}/sums-a.asc" 2>&1; echo rc=$?)"
-    echo "DIAG3: $(cd "${GPGT}" && gpg --dearmor --output k2.gpg key-a.asc 2>&1; rm -f o1.txt o2.txt o3.txt; gpgv --keyring ./k2.gpg --homedir "${GPG_HOME}" --output o1.txt sums-a.asc 2>&1; echo rc=$?; ls -l o1.txt; gpgv --keyring ./k2.gpg --homedir "${GPG_HOME}" --status-fd 1 --output o2.txt sums-a.asc 2>&1 | tail -3; ls -l o2.txt; gpg --homedir "${GPG_HOME}" --no-default-keyring --keyring ./k2.gpg --batch --output o3.txt --decrypt sums-a.asc 2>&1; ls -l o3.txt; gpgv --version | head -3)"
     sed '4s/^/0/' "${GPGT}/sums-a.asc" > "${GPGT}/sums-tampered.asc"
     printf '%s' "${KEY_A_FPR}" > "${GPGT}/fpr-a"
     # An archive whose mise reports another version than its release tag.
@@ -472,13 +470,13 @@ _mise_verify_sums "${GPGT}/sums-b.asc" "${WORK}/verified.txt"; echo "rc=$?"')"
     fi
 
     out="$(_run "${_VERIFY_SETUP}"'
-real_gpg="$(command -v gpg)"; mkdir -p "${WORK}/nogpgv"; ln -sf "${real_gpg}" "${WORK}/nogpgv/gpg"
-PATH="${WORK}/nogpgv"
+mkdir -p "${WORK}/nogpg"
+PATH="${WORK}/nogpg"
 _mise_verify_sums "${GPGT}/sums-a.asc" "${WORK}/verified.txt"; echo "rc=$?"')"
-    if grep -q '^rc=1$' <<<"${out}" && grep -q 'gpg and gpgv are required' <<<"${out}" && grep -q 'gnupg' <<<"${out}"; then
-        ok "_mise_verify_sums: with gpgv missing it fails closed and names the gnupg package"
+    if grep -q '^rc=1$' <<<"${out}" && grep -q 'gpg is required' <<<"${out}" && grep -q 'gnupg' <<<"${out}"; then
+        ok "_mise_verify_sums: with gpg missing it fails closed and names the gnupg package"
     else
-        fail "_mise_verify_sums without gpgv: ${out}"
+        fail "_mise_verify_sums without gpg: ${out}"
     fi
 
     # ── The release route, end to end, against the fake release ──
