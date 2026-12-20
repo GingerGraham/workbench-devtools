@@ -391,6 +391,7 @@ if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
         gpg --homedir "${GPG_HOME}" --batch --passphrase '' --quick-gen-key "mise test ${_k} <${_k}@example.invalid>" ed25519 sign never >/dev/null 2>&1
     done
     unset _k
+    echo "DIAGPRE: $(ls "${GPG_HOME}" | head; gpg --homedir "${GPG_HOME}" --list-keys --with-colons 2>&1 | head -20)"
     KEY_A_FPR="$(gpg --homedir "${GPG_HOME}" --list-keys --with-colons "a@example.invalid" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')"
     KEY_B_FPR="$(gpg --homedir "${GPG_HOME}" --list-keys --with-colons "b@example.invalid" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')"
     gpg --homedir "${GPG_HOME}" --batch --armor --export "${KEY_A_FPR}" > "${GPGT}/key-a.asc" 2>/dev/null
@@ -414,6 +415,7 @@ if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
     gpg --homedir "${GPG_HOME}" --batch --local-user "${KEY_B_FPR}" --clearsign --output "${GPGT}/sums-b.asc" "${GPGT}/SHASUMS256.txt" 2>/dev/null
     # The signed body changed (a character added to its first line), signature
     # left as it was. Line 4 is the first line after the armor headers.
+    echo "DIAG: $(ls -l "${GPGT}"; head -3 "${GPGT}/sums-a.asc"; gpg --homedir "${GPG_HOME}" --batch --dearmor --output "${GPGT}/k.gpg" "${GPGT}/key-a.asc" 2>&1; gpgv --homedir "${GPG_HOME}" --keyring "${GPGT}/k.gpg" --status-fd 1 --output "${GPGT}/o.txt" "${GPGT}/sums-a.asc" 2>&1; echo rc=$?)"
     sed '4s/^/0/' "${GPGT}/sums-a.asc" > "${GPGT}/sums-tampered.asc"
     printf '%s' "${KEY_A_FPR}" > "${GPGT}/fpr-a"
     # An archive whose mise reports another version than its release tag.
