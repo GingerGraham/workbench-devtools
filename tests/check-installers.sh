@@ -416,6 +416,7 @@ if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
     # The signed body changed (a character added to its first line), signature
     # left as it was. Line 4 is the first line after the armor headers.
     echo "DIAG: $(ls -l "${GPGT}"; head -3 "${GPGT}/sums-a.asc"; gpg --homedir "${GPG_HOME}" --batch --dearmor --output "${GPGT}/k.gpg" "${GPGT}/key-a.asc" 2>&1; gpgv --homedir "${GPG_HOME}" --keyring "${GPGT}/k.gpg" --status-fd 1 --output "${GPGT}/o.txt" "${GPGT}/sums-a.asc" 2>&1; echo rc=$?)"
+    echo "DIAG3: $(cd "${GPGT}" && gpg --dearmor --output k2.gpg key-a.asc 2>&1; rm -f o1.txt o2.txt o3.txt; gpgv --keyring ./k2.gpg --homedir "${GPG_HOME}" --output o1.txt sums-a.asc 2>&1; echo rc=$?; ls -l o1.txt; gpgv --keyring ./k2.gpg --homedir "${GPG_HOME}" --status-fd 1 --output o2.txt sums-a.asc 2>&1 | tail -3; ls -l o2.txt; gpg --homedir "${GPG_HOME}" --no-default-keyring --keyring ./k2.gpg --batch --output o3.txt --decrypt sums-a.asc 2>&1; ls -l o3.txt; gpgv --version | head -3)"
     sed '4s/^/0/' "${GPGT}/sums-a.asc" > "${GPGT}/sums-tampered.asc"
     printf '%s' "${KEY_A_FPR}" > "${GPGT}/fpr-a"
     # An archive whose mise reports another version than its release tag.
@@ -431,9 +432,6 @@ _mise_release_public_key() { command cat "${GPGT}/key-a.asc" "${EXTRA_KEY:-/dev/
 _MISE_RELEASE_KEY_FPR="$(command cat "${GPGT}/fpr-a")"
 EOF
 
-    echo "DIAG2: $(_run "${_VERIFY_SETUP}"'
-set -x
-_mise_verify_sums "${GPGT}/sums-a.asc" "${WORK}/verified.txt"; echo "rc=$?"' | tail -40)"
     out="$(_run "${_VERIFY_SETUP}"'
 _mise_verify_sums "${GPGT}/sums-a.asc" "${WORK}/verified.txt"; echo "rc=$?"
 command cat "${WORK}/verified.txt"')"
