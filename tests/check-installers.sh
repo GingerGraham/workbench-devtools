@@ -221,7 +221,9 @@ fi
 # workbench-core), and for the network. Checks that need real signatures make
 # throwaway keys in a temporary GNUPGHOME; without gpg they print "skipped".
 
-_MISE_CORE_STUBS="$(command cat <<'EOF'
+# read -d '' rather than $(cat <<EOF): bash 3.2 mis-parses a here-document with
+# unbalanced parentheses (a case pattern) inside a command substitution.
+IFS= read -r -d '' _MISE_CORE_STUBS <<'EOF' || true
 # What core's _wb_gh_release_asset_url does: the first browser_download_url
 # matching an ERE.
 _wb_gh_release_asset_url() {
@@ -237,7 +239,6 @@ _wb_fetch_verified() {
     command cp "${MISE_TEST_ARCHIVE}" "$2"
 }
 EOF
-)"
 
 # ── Rejected before any request ──
 
@@ -386,7 +387,11 @@ if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
     chmod 0755 "${GPGT}/rel/mise/bin/mise"
     echo '.TH MISE 1' > "${GPGT}/rel/mise/man/man1/mise.1"
     tar -czf "${GPGT}/mise-v2026.12.14-linux-x64.tar.gz" -C "${GPGT}/rel" mise
-    ARCHIVE_SHA="$(sha256sum "${GPGT}/mise-v2026.12.14-linux-x64.tar.gz" | awk '{print $1}')"
+    if command -v sha256sum &>/dev/null; then
+        ARCHIVE_SHA="$(sha256sum "${GPGT}/mise-v2026.12.14-linux-x64.tar.gz" | awk '{print $1}')"
+    else
+        ARCHIVE_SHA="$(shasum -a 256 "${GPGT}/mise-v2026.12.14-linux-x64.tar.gz" | awk '{print $1}')"
+    fi
     printf '%s  ./mise-v2026.12.14-linux-x64.tar.gz\n%s  ./mise-v2026.12.14-linux-arm64.tar.gz\n' \
         "${ARCHIVE_SHA}" "$(printf 'e%.0s' {1..64})" > "${GPGT}/SHASUMS256.txt"
     gpg --homedir "${GPGT}/home" --batch --local-user "${KEY_A_FPR}" --clearsign --output "${GPGT}/sums-a.asc" "${GPGT}/SHASUMS256.txt" 2>/dev/null
@@ -402,12 +407,11 @@ if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
     tar -czf "${GPGT}/wrong.tar.gz" -C "${GPGT}/wrong" mise
 
     # Embedded key and pin as the installer sees them, redefined after sourcing.
-    _VERIFY_SETUP="$(command cat <<'EOF'
+    IFS= read -r -d '' _VERIFY_SETUP <<'EOF' || true
 GPGT="${WORK}/gpgtest"
 _mise_release_public_key() { command cat "${GPGT}/key-a.asc" "${EXTRA_KEY:-/dev/null}"; }
 _MISE_RELEASE_KEY_FPR="$(command cat "${GPGT}/fpr-a")"
 EOF
-)"
 
     out="$(_run "${_VERIFY_SETUP}"'
 _mise_verify_sums "${GPGT}/sums-a.asc" "${WORK}/verified.txt"; echo "rc=$?"
@@ -463,9 +467,7 @@ _mise_verify_sums "${GPGT}/sums-a.asc" "${WORK}/verified.txt"; echo "rc=$?"')"
     printf '%s' '[{"tag_name": "v2026.12.14", "draft": false, "prerelease": false, "published_at": "2026-12-01T00:00:00Z"}]' > "${WORK}/mise-list.json"
     printf '%s' '{"assets": [{"name": "mise-v2026.12.14-linux-x64.tar.gz", "browser_download_url": "https://github.com/jdx/mise/releases/download/v2026.12.14/mise-v2026.12.14-linux-x64.tar.gz"}, {"name": "SHASUMS256.asc", "browser_download_url": "https://github.com/jdx/mise/releases/download/v2026.12.14/SHASUMS256.asc"}]}' > "${WORK}/mise-tag.json"
 
-    _E2E_SETUP="${_MISE_CORE_STUBS}
-${_VERIFY_SETUP}
-$(command cat <<'EOF'
+    IFS= read -r -d '' _E2E_STUBS <<'EOF' || true
 export MISE_TEST_ASC="${GPGT}/sums-a.asc" MISE_TEST_ARCHIVE="${GPGT}/mise-v2026.12.14-linux-x64.tar.gz"
 export WORKBENCH_OS=Linux WORKBENCH_ARCH=x86_64
 _mise_is_musl() { return 1; }
@@ -478,7 +480,9 @@ curl() {
     esac
 }
 EOF
-)"
+    _E2E_SETUP="${_MISE_CORE_STUBS}
+${_VERIFY_SETUP}
+${_E2E_STUBS}"
 
     rm -rf "${WORK}/home/.local"
     out="$(_run "${_E2E_SETUP}"'

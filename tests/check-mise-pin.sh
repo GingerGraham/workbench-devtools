@@ -36,7 +36,9 @@ for _tool in /usr/bin/* /bin/*; do
 done
 unset _tool _name
 
-STUBS="$(command cat <<'EOF'
+# read -d '' rather than $(cat <<EOF): bash 3.2 mis-parses a here-document with
+# unbalanced parentheses (a case pattern) inside a command substitution.
+IFS= read -r -d '' STUBS <<'EOF' || true
 log_info()  { echo "[INFO] $*"; }
 log_warn()  { echo "[WARN] $*"; }
 log_error() { echo "[ERROR] $*"; }
@@ -64,7 +66,6 @@ workbench_pick() {
 }
 _read_prompt() { echo "prompt $1" >> "${CALLS}"; eval "$2=\${PROMPT_ANSWER:-}"; }
 EOF
-)"
 
 # _pin <shell> <snippet> [VAR=value ...]
 # Runs <snippet> in a fresh <shell> that has sourced shell/mise-pin.sh.
