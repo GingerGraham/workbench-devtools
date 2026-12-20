@@ -381,6 +381,7 @@ fi
 # ── Signature checks, with throwaway keys ──
 
 if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
+    echo "DIAG: $(_run 'gpg --version | head -2; command -v gpg; _mise_release_public_key | wc -lc; _mise_release_public_key | head -3 | od -c | head -5; mkdir -p "${WORK}/dg"; chmod 700 "${WORK}/dg"; _mise_release_public_key | gpg --homedir "${WORK}/dg" --batch --dearmor --output "${WORK}/dg/o.gpg"; echo rc=$?; ls -l "${WORK}/dg"')"
     GPGT="${WORK}/gpgtest"
     mkdir -p "${GPGT}/home"
     chmod 700 "${GPGT}/home"
