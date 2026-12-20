@@ -431,6 +431,9 @@ _mise_release_public_key() { command cat "${GPGT}/key-a.asc" "${EXTRA_KEY:-/dev/
 _MISE_RELEASE_KEY_FPR="$(command cat "${GPGT}/fpr-a")"
 EOF
 
+    echo "DIAG2: $(_run "${_VERIFY_SETUP}"'
+set -x
+_mise_verify_sums "${GPGT}/sums-a.asc" "${WORK}/verified.txt"; echo "rc=$?"' | tail -40)"
     out="$(_run "${_VERIFY_SETUP}"'
 _mise_verify_sums "${GPGT}/sums-a.asc" "${WORK}/verified.txt"; echo "rc=$?"
 command cat "${WORK}/verified.txt"')"
