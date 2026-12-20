@@ -1,6 +1,6 @@
 # workbench-devtools
 
-Makes your language tools work in every new shell, opens your VS Code workspaces by name, and installs a few developer tools. It covers Go, Python, Node and Rust, plus nvm, uv, jq, Microsoft Edit and snapd.
+Makes your language tools work in every new shell, opens your VS Code workspaces by name, and installs a few developer tools. It covers Go, Python, Node and Rust, plus nvm, uv, mise, jq, Microsoft Edit and snapd.
 
 ## Why use it
 
@@ -8,7 +8,7 @@ Makes your language tools work in every new shell, opens your VS Code workspaces
 - Your shell starts quickly. nvm loads the first time you use `nvm`, `node`, `npm` or `npx`, yet tools installed with `npm install -g`, such as `bw`, already work before that.
 - Folders you own go at the end of `PATH`, so a program dropped into one of them cannot replace `ls` or `sudo`.
 - `open-workspace` finds a VS Code workspace by Context and Provider instead of by a path you have to remember.
-- `wb tools install nvm`, `uv`, `jq`, `edit` and `snapd` do the right thing on Fedora, Debian, openSUSE, Arch and macOS, and say what they could not check.
+- `wb tools install nvm`, `uv`, `mise`, `jq`, `edit` and `snapd` do the right thing on Fedora, Debian, openSUSE, Arch and macOS, and say what they could not check.
 
 ## Install
 
@@ -25,6 +25,7 @@ New to workbench? Start with [Getting started](https://github.com/GingerGraham/w
 ```sh
 wb tools install nvm         # Node, through nvm, with the current LTS as the default
 wb tools install uv          # Python tooling
+wb tools install mise        # one version manager for many languages
 get-go-version               # the Go version on your PATH, if you have Go
 open-workspace               # list your *.code-workspace files and pick one
 open-workspace acme github platform   # open one by Context, Provider and name
@@ -45,13 +46,17 @@ nvm is slow to load, so the module replaces `nvm`, `node`, `npm` and `npx` with 
 
 Without any setting, the module only adds `~/.pyenv/bin` to `PATH`. Choosing between uv and pyenv shims is something you opt in to, from `settings.sh`. See [Languages](docs/languages.md#python).
 
+### mise
+
+mise is installed from its signed release, never through its install script, and is activated in new shells in a mode that works with direnv. `mise-pin` keeps it on one release. See [Languages](docs/languages.md#mise), including [scripts, cron and editors](docs/languages.md#non-interactive-shells-and-programs).
+
 ### Workspaces
 
 `open-workspace` looks for `*.code-workspace` files in `workspaces/` folders under your projects folder, and opens the one you pick or name. See [Workspaces](docs/workspaces.md).
 
 ### Installers
 
-Five installers: `nvm`, `edit`, `jq`, `uv` and `snapd`. Run `wb tools install <name>`, and the same command again to upgrade. Downloads are checked against a published SHA-256 where one exists, and nvm's own install script is not checked. See [Reference](docs/reference.md#installers).
+Six installers: `nvm`, `edit`, `jq`, `uv`, `mise` and `snapd`. Run `wb tools install <name>`, and the same command again to upgrade. Downloads are checked against a published SHA-256 where one exists, mise's release is checked against its signed checksums, and nvm's own install script is not checked. See [Reference](docs/reference.md#installers).
 
 ## Guides
 
@@ -77,7 +82,7 @@ Five installers: `nvm`, `edit`, `jq`, `uv` and `snapd`. Run `wb tools install <n
 Needs workbench-core only. Bash or zsh, on Linux or macOS.
 
 - Every language tool is optional. A folder that does not exist is skipped.
-- The installers need `curl`. `edit` and `uv` also need `tar`. Installing a distro package needs `sudo`, or `run0` where `sudo` is not available to you.
+- The installers need `curl`. `edit`, `uv` and `mise` also need `tar`, and `mise` needs `gpg` (the `gnupg` package) on its release route. Installing a distro package needs `sudo`, or `run0` where `sudo` is not available to you.
 - On macOS, `jq` installs through Homebrew.
 - `open-workspace` needs VS Code (`code` or `code-insiders`), or the editor you name in `WORKBENCH_WORKSPACE_EDITOR`.
 

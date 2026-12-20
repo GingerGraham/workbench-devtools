@@ -2,7 +2,9 @@
 #
 # Ecosystem module (workbench-core ARCHITECTURE.md §2/§3): general dev
 # tooling — Go, uv/pyenv/nvm environment wiring, the open-workspace VS Code
-# launcher, and installers for nvm, Microsoft Edit, jq, uv, snapd.
+# launcher, mise activation and its pin (mise-pin), and installers for nvm,
+# Microsoft Edit, jq, uv, mise, snapd. Ships an overrides file
+# (overrides_src) listing the settings a user can change.
 # Meaningless standalone — depends on workbench-core's loader and Core API.
 #
 # See contracts/manifest-spec.md (in workbench-core) for the full field
@@ -10,12 +12,14 @@
 version: 2
 branch: main
 
-core_api: ">=1.8 <2.0"
+core_api: ">=1.17 <2.0"
 sync:
   enabled: true
 
+overrides_src: shell/overrides.sh
+
 info:
-  description: "Go/Python/Node dev environment wiring, open-workspace (VS Code workspaces by Context/Provider), plus nvm/Edit/jq/uv/snapd installers"
+  description: "Go/Python/Node dev environment wiring, open-workspace (VS Code workspaces by Context/Provider), plus nvm/Edit/jq/uv/mise/snapd installers"
 
 register:
   shell:
@@ -28,6 +32,12 @@ register:
     - src: shell/devtools.sh
       tier: tools
     - src: shell/workspaces.sh
+      tier: tools
+    - src: shell/mise.sh
+      tier: tools
+    - src: shell/mise-pin.sh
+      tier: tools
+    - src: shell/completions/mise.sh
       tier: tools
   installers:
     - src: shell/installers.sh

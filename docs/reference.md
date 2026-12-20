@@ -9,6 +9,8 @@ Every function, installer, setting and file this module provides. Functions link
 | `open-workspace [context] [provider] [name]` | Lists or opens a VS Code `*.code-workspace` file by Context, Provider and name. Defined while an editor is installed. | [Workspaces](workspaces.md#open-workspace) |
 | `get-go-version` | Prints the Go version, and sets `GO_VERSION`. Defined while `go` is installed. | [Languages](languages.md#go) |
 | `list-edit-releases` | Prints the ten most recent Microsoft Edit release tags. See below. | [Installers](#edit) |
+| `mise-pin [<version>\|--current\|--show]` | Keeps mise on one release: pick one, name one, or pin the one that is installed. | [mise-pin and mise-unpin](#mise-pin-and-mise-unpin) |
+| `mise-unpin` | Removes the pin, so mise follows releases again. | [mise-pin and mise-unpin](#mise-pin-and-mise-unpin) |
 | `get-devtools-functions` | Lists the functions and aliases this module defines. | |
 | `nvm`, `node`, `npm`, `npx` | Stand-ins that load nvm on first use. Defined only while `nvm.sh` exists in `NVM_DIR` and nvm is not already loaded. | [Languages](languages.md#node-and-nvm) |
 
@@ -23,6 +25,34 @@ list-edit-releases
 EDIT_VERSION=v2.0.0 wb tools install edit
 ```
 
+### mise-pin and mise-unpin
+
+Keep mise on one release, without remembering a variable.
+
+| Command | What it does |
+|---|---|
+| `mise-pin` | On a terminal, shows a numbered list of recent mise releases. Pins the one you pick and installs it. |
+| `mise-pin <version>` | Pins that release, such as `2026.12.0` or `v2026.12.0`, and installs it. The release must exist on GitHub, and nothing is written if it does not. |
+| `mise-pin --current` | Pins the version that is installed now. Downloads nothing. |
+| `mise-pin --show` | Prints the pin, where it is stored, the installed version, and whether `mise self-update` is refused. Makes no request. |
+| `mise-unpin` | Removes the pin. The installed mise is not changed. mise follows releases again from the next `wb tools upgrade mise` or `mise self-update`. |
+
+Without a terminal, bare `mise-pin` prints its usage and the five newest releases instead, and returns 2.
+
+A pin holds against all three ways mise can move:
+
+1. `wb tools upgrade mise`, and `upgrade all`, keep installing the pinned release.
+2. `mise self-update` refuses, and prints a message that names the pin and `mise-unpin`.
+3. mise's automatic updates (the `self_update.auto` setting) are skipped for the same reason.
+
+A pin can go backwards. It installs exactly the release you name, an older one included, and skips the 24-hour release-age delay. When a newer mise is installed and you are at a terminal, `mise-pin` asks before replacing it. If the install fails, the pin goes back to what it was.
+
+`mise self-update --force` still gets past a pin. mise documents the file that stops self-update as "do not update by default", not as a block. A plain `mise self-update` and the automatic updates respect it, in any program that runs mise, not only in workbench shells.
+
+A pin needs workbench's own install of mise, `~/.local/bin/mise`. Homebrew and pacman cannot install a chosen version, so `mise-pin` refuses when one of them owns mise, and so does `wb tools install mise` while a pin is set. A mise installed some other way is refused too. To switch, remove that mise, then run `mise-pin <version>`: `brew uninstall mise`, or `sudo pacman -R mise`.
+
+The pin is the line `export WORKBENCH_MISE_VERSION="v2026.12.0"` in `~/.config/workbench/local/overrides/devtools.sh`. If `settings.sh` sets `WORKBENCH_MISE_VERSION`, that wins, so `mise-pin` and `mise-unpin` change nothing and print the file and line to edit.
+
 ## Installers
 
 Run installers with `wb tools install <name>`. Running the command again upgrades the tool. `wb tools list --status` shows which are installed. [Commands](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/commands.md#wb-tools) in the core guide explains `wb tools`.
@@ -35,11 +65,14 @@ Installers take no arguments. Options are environment variables, set for one com
 | [`edit`](#edit) | Microsoft Edit, a terminal text editor, as `~/.local/bin/edit` | **Checked** against the SHA-256 GitHub publishes. |
 | [`jq`](#jq) | jq, a JSON processor | A distro package, or Homebrew. The fallback download is **checked**. |
 | [`uv`](#uv) | uv and `uvx`, a Python package and project manager | A distro package on Fedora, or Homebrew. The download is **checked**. |
+| [`mise`](#mise) | mise, a tool version manager and task runner, as `~/.local/bin/mise` | Homebrew or pacman, or the release download, **signed**. |
 | [`snapd`](#snapd) | snapd, the Snap package service | A distro package. Nothing is downloaded, except on Arch with `WORKBENCH_ALLOW_AUR`. |
 
 "Unverified" means that nothing checks the content you download. "Checked" means the file is compared with a SHA-256 digest published by its project or by GitHub, and the installer stops if there is no digest to compare with.
 
 A checked download proves the file you got is the one that was published for that release. It was not corrupted or changed on the way. It does not prove the project's release is trustworthy: a release published with bad content would have a matching digest.
+
+"Signed" means the project signs its checksums file with its release key, and workbench carries a fixed copy of that key. The download is proven to be the one the project published, even if GitHub's copy was changed. It still does not prove the release is trustworthy: the project signs whatever it releases.
 
 Packages that these installers add from your distro are installed as root, through `sudo`, or `run0` where `sudo` is not available to you. Nothing else here runs as root except what `snapd` lists below.
 
@@ -93,6 +126,30 @@ wb tools install uv
 
 The `.sha256` file comes from the same release page as the archive, so the same limits apply as for any checked download.
 
+### mise
+
+```sh
+wb tools install mise
+MISE_VERSION=v2026.12.0 wb tools install mise
+```
+
+- **Routes, in this order.**
+  - A `~/.local/bin/mise` that exists is upgraded in place, from the release. That is where mise's own script puts it, so a host that used the script moves to the verified route.
+  - Another `mise` on `PATH` that Homebrew owns is upgraded with `brew upgrade mise`. One that pacman owns is upgraded with `pacman -S --needed --noconfirm mise`.
+  - Any other `mise` on `PATH` (a COPR or apt package, `cargo`, `npm`) is left alone. The installer prints its path and says its own package manager updates it. To move to workbench's install, remove it, then run `wb tools install mise`.
+  - With no mise: `brew install mise` on macOS with Homebrew, `pacman -S --needed --noconfirm mise` on Arch, and the release download everywhere else.
+- **`WORKBENCH_MISE_ROUTE`.** `auto` (the default) or `release`. `release` skips Homebrew and pacman for a new install, for example on macOS to get the official binary that mise's own documentation recommends over Homebrew's build.
+- **The release route.** It downloads from `github.com` only. It reads the release's `SHASUMS256.asc`, which mise signs with its release key, and checks the signature with `gpg` against a copy of that key held in the installer, in a temporary keyring. Your own keyring is never read or written. The hash it compares the archive with comes from the text `gpg` verified. If GitHub's own digest for the archive is present, it must agree. **Signed**, as defined above.
+- **`gpg` is required.** Without it the release route stops and says to install the `gnupg` package. It does not fall back to an unchecked download.
+- **Never mise's install script.** That script is run by piping a download into a shell, so nothing is checked first. This installer never runs it, not even as a fallback.
+- **Where.** `~/.local/bin/mise`, and the man page at `~/.local/share/man/man1/mise.1` when the archive has one. Not root. The new file is put in place with a rename, so replacing a running mise is safe.
+- **Which release.** Unpinned, it installs the newest stable release that has been public for at least `WORKBENCH_MISE_MIN_RELEASE_AGE_HOURS` (24 by default), as `mise self-update` does, and never installs an older one than you have. `MISE_VERSION=v2026.12.0` installs exactly that release for one command, an older one included, and skips the delay. `WORKBENCH_MISE_VERSION` is the standing form of the same thing: see [mise-pin](#mise-pin-and-mise-unpin). When both are set, `MISE_VERSION` wins.
+- **A pin and a package manager.** `MISE_VERSION` alone with a Homebrew- or pacman-owned mise is ignored, and the log says so, because they install their own version. A pin refuses instead, with the switch instructions.
+- **`mise self-update`.** It works on a mise from the release route, and it checks signatures itself. A mise from a package manager updates through that package manager. While a pin is set, `mise self-update` refuses.
+- **Afterwards.** It tells you to open a new shell or run `wb reload` to activate mise, lists the three activation settings, and says what `mise doctor` reports for each. See [Languages](languages.md#activation) for how it is activated and [non-interactive shells](languages.md#non-interactive-shells-and-programs) for scripts, cron and editors.
+
+What the signature does not prove: that a mise release is itself safe.
+
 ### snapd
 
 ```sh
@@ -125,7 +182,7 @@ After the package, as root:
 
 ## Settings
 
-Settings for this module go in `settings.sh` (`wb settings edit`). A setting that is only read by one command can instead be put in front of that command.
+Settings for this module go in `settings.sh` (`wb settings edit`). The module also ships a commented list of its settings, which `wb settings edit devtools` opens. A value in `settings.sh` wins over one there. A setting that is only read by one command can instead be put in front of that command.
 
 | Name | Default | Effect | Where to set it |
 |---|---|---|---|
@@ -134,6 +191,11 @@ Settings for this module go in `settings.sh` (`wb settings edit`). A setting tha
 | `WORKBENCH_PYTHON_MANAGER` | `auto` | `auto`, `uv`, `pyenv` or `both`. Read only when you call `_dotfiles_init_python_manager` yourself. See [Languages](languages.md#python). | `settings.sh` |
 | `NVM_DIR` | `~/.nvm` | Where nvm lives. The shell wiring reads it. The installer also tries `${XDG_CONFIG_HOME}/nvm`. | Your startup file, exported |
 | `EDIT_VERSION` | the latest release | The Microsoft Edit release `wb tools install edit` installs. | Before the command |
+| `MISE_VERSION` | the newest release old enough | The mise release `wb tools install mise` installs, once. See [mise](#mise). | Before the command |
+| `WORKBENCH_MISE_VERSION` | unset | Pins mise to one release. Written by `mise-pin`. See [mise-pin and mise-unpin](#mise-pin-and-mise-unpin). | The devtools overrides file (`mise-pin` writes it), or `settings.sh`, which wins |
+| `WORKBENCH_MISE_MIN_RELEASE_AGE_HOURS` | `24` | Hours a mise release must be public before an unpinned install takes it. `0` takes the newest. | `settings.sh` or before the command |
+| `WORKBENCH_MISE_ROUTE` | `auto` | `auto` or `release`. `release` installs mise from its signed release even where Homebrew or pacman could. | `settings.sh` or before the command |
+| `WORKBENCH_MISE_ACTIVATE` | `shims` | `shims`, `full` or `off`. How new shells activate mise. A non-interactive shell always gets `shims`. See [Languages](languages.md#activation), and [non-interactive shells](languages.md#non-interactive-shells-and-programs) for scripts, cron and editors. | `settings.sh` |
 | `WORKBENCH_ALLOW_AUR` | `false` | Lets `wb tools install snapd` build snapd from the AUR on Arch. Off because an AUR package is an unreviewed build script. | `settings.sh` |
 | `TENV_AUTO_INSTALL` | unset | Not set by this module. Set it to `true` for tenv to install missing versions. | `settings.sh` |
 | `XDG_CACHE_HOME` | `~/.cache` | Where the uv completion cache goes, in `workbench/completions/`. | Your environment |
@@ -154,13 +216,18 @@ Settings for this module go in `settings.sh` (`wb settings edit`). A setting tha
 |---|---|---|
 | The module's shell files | workbench, loaded at shell start | Yes. Do not edit them. |
 | `~/.config/workbench/local/settings.sh` | You | No |
+| `~/.config/workbench/local/overrides/devtools.sh` | You. Deployed once, as a commented list of this module's settings. `mise-pin` writes its pin line here. | No. Never changed after it is created. |
 | `~/.cache/workbench/completions/uv.<shell>.<version>.sh` | The module. Deleted when uv's version changes. | Regenerated. Safe to delete. |
+| `~/.local/bin/mise`, and `~/.local/share/man/man1/mise.1` | The `mise` installer. A rerun or `mise self-update` replaces them. | Only by running the installer, or `mise self-update` |
+| `~/.local/lib/mise/mise-self-update-instructions.toml` | The `mise` installer, while mise is pinned. `mise-unpin` removes it, and only a file workbench wrote. | Rewritten by each `wb tools install mise` |
+| `~/.cache/workbench/completions/mise.<shell>.sh` | The module. Regenerated when the `mise` program changes. | Regenerated. Safe to delete. |
+| `~/.local/share/mise`, `~/.config/mise` | mise. Workbench never touches them. | No |
 | `~/.local/bin/edit`, `jq` (fallback only), `uv`, `uvx` | The installers, so a rerun replaces them | Only by running the installer again |
 | `~/.nvm`, or your `NVM_DIR` | nvm | Only by `wb tools upgrade nvm` and nvm's own commands |
 | Lines added to your shell profile | nvm's install script, then you | No. See [nvm](#nvm). |
 | `/snap`, and the `snapd` services | The `snapd` installer | Only by running it again |
 
-Removing the module (`wb remove devtools`) does not uninstall anything the installers added, and does not touch your `settings.sh`.
+Removing the module (`wb remove devtools`) does not uninstall anything the installers added, and does not touch your `settings.sh`. To uninstall mise, run `mise implode --dry-run` to see what it would remove, then `mise implode`.
 
 ## Related
 
