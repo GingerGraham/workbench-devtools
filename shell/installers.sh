@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shell/installers.sh — workbench-devtools
-# install-nvm, install-edit, install-jq, install-uv, install-snapd, run by
+# install-nvm, install-edit, install-jq, install-uv, install-mise, install-snapd, run by
 # `wb tools install|upgrade <name>`. (list-edit-releases lives in
 # shell/devtools.sh instead — register.shell content, not register.installers, since `wb tools` only
 # sources this file transiently to invoke one install-<name> function; that
@@ -9,7 +9,9 @@
 #
 # Installers take no positional arguments (workbench-core
 # docs/decisions-log.md D102). Pin a Microsoft Edit release with
-# EDIT_VERSION: `EDIT_VERSION=v2.0.0 wb tools install edit`.
+# EDIT_VERSION: `EDIT_VERSION=v2.0.0 wb tools install edit`. mise has two
+# forms: MISE_VERSION for one install, and the standing pin `mise-pin` writes
+# (WORKBENCH_MISE_VERSION).
 #
 # Ported from workbench-precursor's lazy/installers-dev.sh,
 # lazy/installers-python.sh, and lazy/installers-system.sh (snapd slice —
@@ -631,6 +633,583 @@ _uv-install-release() {
 
 installed-uv() {
     command -v uv &>/dev/null
+}
+
+# ── mise install ──────────────────────────────────────────────────────────────
+#
+# Never mise's own install script piped into a shell (security review M3).
+# The release route downloads from github.com only and checks the archive
+# against SHASUMS256.asc, which mise clearsigns with its release GPG key. The
+# key is embedded below and pinned by fingerprint; the user's keyring is
+# never read or written. The hash comes from the text gpgv verified, never
+# from a separately downloaded SHASUMS256.txt.
+#
+# Routes: an existing ~/.local/bin/mise is upgraded in place (that is where
+# mise's own script installs it); a mise that Homebrew or pacman owns is
+# upgraded by them; any other mise on PATH is left alone (D110). With no
+# mise: Homebrew on macOS, pacman on Arch, the release everywhere else.
+# WORKBENCH_MISE_ROUTE=release skips the package-manager routes for a new
+# install.
+#
+# MISE_VERSION=v2026.12.0 installs one release, once (same variable as mise's
+# script). WORKBENCH_MISE_VERSION is the standing pin that `mise-pin` writes
+# (shell/mise-pin.sh): it holds `wb tools upgrade mise` on that release and
+# needs the release route, because Homebrew and pacman cannot install a
+# chosen version. Unpinned, the newest stable release at least
+# WORKBENCH_MISE_MIN_RELEASE_AGE_HOURS old (default 24, as mise's own
+# self-update) is used, and an installed newer mise is never downgraded.
+
+# mise release signing key. Fetched 2026-12-20 from both
+# https://mise.jdx.dev/gpg-key.pub and the keys.openpgp.org copy for this
+# fingerprint; both hold the same primary key. Primary key only, minimal
+# export (it carries its encryption subkey). RSA 4096, created 2024-01-02,
+# expires 2028-01-02.
+# Fingerprint: 24853EC9F655CE80B48E6C3A8B81C9D17413A06D
+_MISE_RELEASE_KEY_FPR="24853EC9F655CE80B48E6C3A8B81C9D17413A06D"  # gitleaks:allow -- mise's published release-signing key fingerprint, public by design
+_mise_release_public_key() {
+    command cat <<'EOF'
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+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
+S1GIqgTqW7TRaQRg
+=yIM2
+-----END PGP PUBLIC KEY BLOCK-----
+EOF
+}
+
+# The release tag shape, shared by MISE_VERSION and WORKBENCH_MISE_VERSION.
+# shell/mise-pin.sh carries an identical copy (a test compares the two).
+_MISE_VERSION_RE='^v?[0-9]{4}\.[0-9]+\.[0-9]+$'
+
+# First line of the self-update instructions file this installer writes while
+# mise is pinned. Only a file that starts with it is ever changed or removed.
+_MISE_PIN_MARKER="# Managed by workbench-devtools (mise-pin). mise-unpin removes this file."
+
+# _mise_verify_sums <asc-file> <out-file>
+# Verifies the clearsigned <asc-file> against the embedded key in a throwaway
+# keyring and writes the signed text to <out-file>. Succeeds only when gpgv
+# reports VALIDSIG whose primary-key fingerprint is the pin, with no bad,
+# expired or revoked signature reported.
+_mise_verify_sums() {
+    local asc="$1" out="$2" gnupg_home status primary rc
+    if ! command -v gpg &>/dev/null || ! command -v gpgv &>/dev/null; then
+        log_error "mise: gpg and gpgv are required to verify the release (install the gnupg package)"
+        return 1
+    fi
+    gnupg_home="$(mktemp -d)" || return 1
+    if ! _mise_release_public_key \
+        | gpg --homedir "${gnupg_home}" --batch --dearmor --output "${gnupg_home}/mise.gpg" 2>/dev/null; then
+        log_error "mise: failed to import the embedded signing key"
+        rm -rf "${gnupg_home}"
+        return 1
+    fi
+    rm -f "${out}"
+    status="$(gpgv --homedir "${gnupg_home}" --keyring "${gnupg_home}/mise.gpg" \
+        --status-fd 1 --output "${out}" "${asc}" 2>/dev/null)"
+    rc=$?
+    rm -rf "${gnupg_home}"
+
+    case "${status}" in
+        *"[GNUPG:] EXPKEYSIG"*|*"[GNUPG:] REVKEYSIG"*)
+            log_error "mise: the release is signed with an expired or revoked key — workbench-devtools needs an updated key; refusing to install"
+            rm -f "${out}"; return 1 ;;
+        *"[GNUPG:] BADSIG"*|*"[GNUPG:] ERRSIG"*|*"[GNUPG:] EXPSIG"*)
+            log_error "mise: SHASUMS256.asc failed signature verification — refusing to install"
+            rm -f "${out}"; return 1 ;;
+    esac
+    primary="$(printf '%s\n' "${status}" \
+        | awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print toupper($NF); exit }')"
+    if [[ "${rc}" -ne 0 || "${primary}" != "${_MISE_RELEASE_KEY_FPR}" || ! -s "${out}" ]]; then
+        log_error "mise: SHASUMS256.asc is not signed by mise's release key — refusing to install"
+        rm -f "${out}"
+        return 1
+    fi
+    return 0
+}
+
+# _mise_signed_hash <verified-sums> <asset-name>
+# The lowercase SHA-256 for <asset-name> from verified sums text. Lines are
+# "<hex>  ./<asset>" (mise runs sha256sum ./*); bare and "*"-prefixed names
+# are accepted too.
+_mise_signed_hash() {
+    awk -v want="$2" '
+        $2 == "./" want || $2 == want || $2 == "*" want { print tolower($1); exit }
+    ' "$1"
+}
+
+# _mise_platform
+# Prints the release platform: linux-x64, linux-arm64, linux-armv7 (each with
+# a -musl suffix on a musl host), macos-x64 or macos-arm64.
+_mise_platform() {
+    local platform
+    case "${WORKBENCH_OS}/${WORKBENCH_ARCH}" in
+        Linux/x86_64)               platform="linux-x64" ;;
+        Linux/aarch64|Linux/arm64)  platform="linux-arm64" ;;
+        Linux/armv7l)               platform="linux-armv7" ;;
+        Mac/x86_64)                 platform="macos-x64" ;;
+        Mac/arm64|Mac/aarch64)      platform="macos-arm64" ;;
+        *) log_error "mise: unsupported platform ${WORKBENCH_OS}/${WORKBENCH_ARCH}"; return 1 ;;
+    esac
+    if [[ "${WORKBENCH_OS}" == "Linux" ]] && _mise_is_musl; then
+        platform="${platform}-musl"
+    fi
+    printf '%s\n' "${platform}"
+}
+
+# _mise_is_musl — true when the C library's loader is musl's. Each glob match
+# is tested with -e, so an unmatched pattern (left as written) is not a hit.
+_mise_is_musl() {
+    local loader found=false
+    for loader in /lib/ld-musl-*.so.1; do
+        [[ -e "${loader}" ]] && found=true
+    done
+    [[ "${found}" == "true" ]]
+}
+
+# _mise_epoch <iso8601-Z>
+# Seconds since the epoch: GNU date first, then BSD date. Non-zero when
+# neither can read the timestamp.
+_mise_epoch() {
+    date -u -d "$1" +%s 2>/dev/null \
+        || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null
+}
+
+# _mise_version_cmp <a> <b>
+# Compares two YYYY.M.P versions field by field, numerically (a leading v is
+# ignored). Prints -1, 0 or 1. Private: core's own semver compare isn't
+# Core API.
+_mise_version_cmp() {
+    local a="${1#v}" b="${2#v}" a1 a2 a3 b1 b2 b3 rank_a rank_b
+    IFS=. read -r a1 a2 a3 <<< "${a}"
+    IFS=. read -r b1 b2 b3 <<< "${b}"
+    # Digits only, so a suffix such as -rc1 can't break the arithmetic; 10# keeps
+    # a leading zero from reading as octal.
+    a1="${a1//[!0-9]/}"; a2="${a2//[!0-9]/}"; a3="${a3//[!0-9]/}"
+    b1="${b1//[!0-9]/}"; b2="${b2//[!0-9]/}"; b3="${b3//[!0-9]/}"
+    rank_a=$(( 10#${a1:-0} * 100000000 + 10#${a2:-0} * 10000 + 10#${a3:-0} ))
+    rank_b=$(( 10#${b1:-0} * 100000000 + 10#${b2:-0} * 10000 + 10#${b3:-0} ))
+    if (( rank_a < rank_b )); then
+        printf '%s\n' "-1"
+    elif (( rank_a > rank_b )); then
+        printf '%s\n' "1"
+    else
+        printf '%s\n' "0"
+    fi
+}
+
+# _mise_pick_release <releases-json> <min-age-hours>
+# Prints the tag of the first release (the API lists newest first) that is
+# neither a draft nor a prerelease and, when <min-age-hours> is above 0, was
+# published at least that many hours ago. Prints nothing when none qualifies.
+_mise_pick_release() {
+    local releases_json="$1" min_hours="$2"
+    local now="" key="" value="" tag="" draft="" prerelease="" epoch="" age_hours="" extracted=""
+
+    if [[ "${min_hours}" -gt 0 ]]; then
+        if _mise_epoch "2020-01-01T00:00:00Z" >/dev/null; then
+            now="$(date -u +%s)"
+        else
+            log_warn "mise: can't read dates on this host — ignoring the release-age delay"
+            min_hours=0
+        fi
+    fi
+
+    extracted="$(printf '%s\n' "${releases_json}" \
+        | grep -oE '"(tag_name|draft|prerelease|published_at)": *("[^"]*"|true|false|null)' \
+        | sed -E 's/^"([a-z_]+)": *"?([^"]*)"?$/\1 \2/')"
+
+    while read -r key value; do
+        case "${key}" in
+            tag_name)
+                tag="${value}"; draft=""; prerelease="" ;;
+            draft)
+                draft="${value}" ;;
+            prerelease)
+                prerelease="${value}" ;;
+            published_at)
+                [[ -n "${tag}" && "${draft}" == "false" && "${prerelease}" == "false" ]] || continue
+                if [[ "${min_hours}" -gt 0 ]]; then
+                    epoch="$(_mise_epoch "${value}")" || continue
+                    age_hours=$(( (now - epoch) / 3600 ))
+                    [[ "${age_hours}" -ge "${min_hours}" ]] || continue
+                fi
+                printf '%s\n' "${tag}"
+                return 0
+                ;;
+        esac
+    done <<< "${extracted}"
+    return 0
+}
+
+# _mise_installed_version
+# The version of ~/.local/bin/mise: the first field of `mise --version`
+# (stdout only). Call it only when that file is executable.
+_mise_installed_version() {
+    "${HOME}/.local/bin/mise" --version 2>/dev/null | awk 'NR == 1 { print $1; exit }'
+}
+
+# _mise_which — the mise program file on PATH, or nothing. A shell function
+# or alias called mise (what `mise activate` defines) doesn't count.
+_mise_which() {
+    if [[ -n "${ZSH_VERSION:-}" ]]; then
+        whence -p mise 2>/dev/null
+    else
+        type -P mise 2>/dev/null
+    fi
+}
+
+# _mise_owner
+# Who put the mise that is in use there: none (no mise anywhere), release
+# (~/.local/bin/mise), brew, pacman, or other:<path>. shell/mise-pin.sh
+# carries the same rules as _mise_pin_owner (a test compares the two).
+_mise_owner() {
+    local program
+    if [[ -e "${HOME}/.local/bin/mise" ]]; then
+        printf 'release\n'
+        return 0
+    fi
+    program="$(_mise_which)"
+    if [[ -z "${program}" ]]; then
+        printf 'none\n'
+    elif command -v brew &>/dev/null && brew list mise &>/dev/null; then
+        printf 'brew\n'
+    elif command -v pacman &>/dev/null && pacman -Qo "${program}" &>/dev/null; then
+        printf 'pacman\n'
+    else
+        printf 'other:%s\n' "${program}"
+    fi
+}
+
+# _mise_instructions_file — where mise looks for update instructions, for
+# ~/.local/bin/mise: the install prefix is two levels above the binary.
+_mise_instructions_file() {
+    printf '%s\n' "${HOME}/.local/lib/mise/mise-self-update-instructions.toml"
+}
+
+# _mise_pin_sync_self_update <tag-or-empty>
+# Pinned: (re)writes the instructions file so mise self-update and its
+# automatic updates refuse and name the pin. Unpinned: removes the file
+# only when workbench wrote it. Never touches a file it didn't write.
+_mise_pin_sync_self_update() {
+    local tag="$1" file first="" marker_dir
+    file="$(_mise_instructions_file)"
+    for marker_dir in lib lib/mise lib64/mise; do
+        if [[ -e "${HOME}/.local/${marker_dir}/.disable-self-update" ]]; then
+            log_debug "mise: self-update is already off (${HOME}/.local/${marker_dir}/.disable-self-update, not written by workbench)"
+        fi
+    done
+    if [[ -f "${file}" ]]; then
+        { IFS= read -r first < "${file}"; } 2>/dev/null
+        if [[ "${first}" != "${_MISE_PIN_MARKER}" ]]; then
+            log_warn "mise: ${file} wasn't written by workbench — leaving it"
+            return 0
+        fi
+    fi
+    if [[ -z "${tag}" ]]; then
+        rm -f "${file}"
+        rmdir "$(dirname "${file}")" 2>/dev/null || true
+        return 0
+    fi
+    mkdir -p "$(dirname "${file}")" || return 1
+    printf '%s\nmessage = "mise is pinned to %s by workbench. Run mise-unpin to follow releases, or mise-pin <version> to change the pin.\\n"\n' \
+        "${_MISE_PIN_MARKER}" "${tag}" > "${file}"
+}
+
+# _mise_install_release <want-tag-or-empty> <min-age-hours> <pin-tag-or-empty>
+# The release route. <want-tag> installs exactly that release (older
+# included); empty takes the newest stable release old enough. <pin-tag> is
+# the standing pin, which decides the self-update instructions file: a
+# one-off MISE_VERSION is not a pin.
+_mise_install_release() {
+    local want_tag="$1" min_hours="$2" pin_tag="$3"
+    local tag="" installed="" api_json="" asset="" asset_re="" platform="" url="" asc_url="" tmp_dir="" rc=0
+
+    command -v curl &>/dev/null || { log_error "mise: curl is required"; return 1; }
+    command -v tar  &>/dev/null || { log_error "mise: tar is required"; return 1; }
+
+    if [[ -x "${HOME}/.local/bin/mise" ]]; then
+        installed="$(_mise_installed_version)"
+    fi
+
+    if [[ -n "${want_tag}" ]]; then
+        tag="${want_tag}"
+        # Known tag and already installed: nothing to ask GitHub.
+        if [[ -n "${installed}" && "${installed}" == "${tag#v}" ]]; then
+            _mise_report_installed "${installed}" "${pin_tag}"
+            _mise_pin_sync_self_update "${pin_tag}"
+            return $?
+        fi
+    else
+        api_json="$(curl -fsS "https://api.github.com/repos/jdx/mise/releases?per_page=20")" \
+            || { log_error "mise: could not list releases (network or GitHub API rate limit)"; return 1; }
+        tag="$(_mise_pick_release "${api_json}" "${min_hours}")"
+        if [[ -z "${tag}" ]]; then
+            log_error "mise: no stable release is ${min_hours} hours old yet — set MISE_VERSION=v<release> to pick one"
+            return 1
+        fi
+        if [[ -n "${installed}" ]]; then
+            case "$(_mise_version_cmp "${installed}" "${tag}")" in
+                0)
+                    _mise_report_installed "${installed}" "${pin_tag}"
+                    _mise_pin_sync_self_update "${pin_tag}"
+                    return $? ;;
+                1)
+                    log_info "mise ${installed} is newer than ${tag} — keeping it"
+                    _mise_pin_sync_self_update "${pin_tag}"
+                    return $? ;;
+            esac
+        fi
+    fi
+
+    api_json="$(curl -fsS "https://api.github.com/repos/jdx/mise/releases/tags/${tag}")" \
+        || { log_error "mise: could not read release ${tag} (no such release, network or GitHub API rate limit)"; return 1; }
+
+    platform="$(_mise_platform)" || return 1
+    asset="mise-${tag}-${platform}.tar.gz"
+    asset_re="$(printf '%s' "${asset}" | sed 's/\./\\./g')"
+    url="$(_wb_gh_release_asset_url "${api_json}" "/${asset_re}\$")"
+    asc_url="$(_wb_gh_release_asset_url "${api_json}" '/SHASUMS256\.asc$')"
+    if [[ -z "${url}" || -z "${asc_url}" || "${url##*/}" != "${asset}" || "${asc_url##*/}" != "SHASUMS256.asc" ]]; then
+        log_error "mise: release ${tag} has no ${asset} and SHASUMS256.asc — refusing to install"
+        return 1
+    fi
+    case "${url}:${asc_url}" in
+        "https://github.com/jdx/mise/releases/download/"*":https://github.com/jdx/mise/releases/download/"*) ;;
+        *) log_error "mise: release assets are not on github.com/jdx/mise — refusing to install"; return 1 ;;
+    esac
+
+    # Explicit template (trailing X's): portable across GNU and BSD mktemp.
+    tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/mise-install.XXXXXX")" || return 1
+    _mise_install_release_verified "${tmp_dir}" "${tag}" "${asset}" "${url}" "${asc_url}" "${api_json}"
+    rc=$?
+    rm -rf "${tmp_dir}"
+    [[ "${rc}" -eq 0 ]] || return "${rc}"
+
+    _mise_pin_sync_self_update "${pin_tag}"
+}
+
+# _mise_report_installed <installed-version> <pin-tag-or-empty>
+_mise_report_installed() {
+    if [[ -n "$2" && "${2#v}" == "$1" ]]; then
+        log_info "mise ${2} is installed and pinned"
+    else
+        log_info "mise $1 is already installed"
+    fi
+}
+
+# _mise_install_release_verified <tmp> <tag> <asset> <url> <asc-url> <api-json>
+# Download, verify, extract and install. The caller removes <tmp>.
+_mise_install_release_verified() {
+    local tmp_dir="$1" tag="$2" asset="$3" url="$4" asc_url="$5" api_json="$6"
+    local sums_file="${tmp_dir}/SHASUMS256.verified" signed_hex="" gh_digest="" version_out="" staged="" man_staged=""
+
+    log_info "Downloading mise ${tag} signature..."
+    _download_file_robust "${asc_url}" "${tmp_dir}/SHASUMS256.asc" || return 1
+    _mise_verify_sums "${tmp_dir}/SHASUMS256.asc" "${sums_file}" || return 1
+    signed_hex="$(_mise_signed_hash "${sums_file}" "${asset}")"
+    if ! grep -Eq '^[0-9a-f]{64}$' <<< "${signed_hex}"; then
+        log_error "mise: the signed checksums have no SHA-256 for ${asset} — refusing to install"
+        return 1
+    fi
+
+    gh_digest="$(_wb_gh_asset_digest "${api_json}" "${url}")"
+    if [[ -n "${gh_digest}" && "${gh_digest}" != "${signed_hex}" ]]; then
+        log_error "mise: GitHub's digest and mise's signed checksum disagree for ${asset} — refusing to install"
+        return 1
+    fi
+
+    log_info "Downloading ${asset}..."
+    _wb_fetch_verified "${url}" "${tmp_dir}/${asset}" "${signed_hex}" || return 1
+    tar -xzf "${tmp_dir}/${asset}" -C "${tmp_dir}" \
+        || { log_error "mise: failed to extract ${asset}"; return 1; }
+    if [[ ! -x "${tmp_dir}/mise/bin/mise" ]]; then
+        log_error "mise: mise/bin/mise not found in ${asset}"
+        return 1
+    fi
+    version_out="$("${tmp_dir}/mise/bin/mise" --version 2>/dev/null | awk 'NR == 1 { print $1; exit }')"
+    if [[ "${version_out}" != "${tag#v}" ]]; then
+        log_error "mise: the downloaded binary reports '${version_out}', not ${tag#v} — refusing to install"
+        return 1
+    fi
+
+    # Stage next to the destination and rename into place: replacing a running
+    # mise never hits ETXTBSY, and an interrupted install leaves no partial file.
+    mkdir -p "${HOME}/.local/bin" || return 1
+    staged="$(mktemp "${HOME}/.local/bin/.mise.XXXXXX")" || return 1
+    if ! command cp "${tmp_dir}/mise/bin/mise" "${staged}" \
+        || ! chmod 0755 "${staged}" \
+        || ! mv -f "${staged}" "${HOME}/.local/bin/mise"; then
+        rm -f "${staged}"
+        log_error "mise: failed to install into ~/.local/bin"
+        return 1
+    fi
+
+    if [[ -f "${tmp_dir}/mise/man/man1/mise.1" ]]; then
+        if mkdir -p "${HOME}/.local/share/man/man1" \
+            && man_staged="$(mktemp "${HOME}/.local/share/man/man1/.mise.XXXXXX")" \
+            && command cp "${tmp_dir}/mise/man/man1/mise.1" "${man_staged}" \
+            && chmod 0644 "${man_staged}" \
+            && mv -f "${man_staged}" "${HOME}/.local/share/man/man1/mise.1"; then
+            :
+        else
+            [[ -n "${man_staged}" ]] && rm -f "${man_staged}"
+            log_warn "mise: could not install the man page"
+        fi
+    fi
+    log_info "mise ${tag#v} installed to ~/.local/bin/mise (signature verified)"
+}
+
+# _mise_next_steps — printed after any successful install route.
+_mise_next_steps() {
+    log_info "mise is installed. Open a new shell, or run 'wb reload', to activate it."
+    log_info "  Try: mise use -g node@lts"
+    log_info "  WORKBENCH_MISE_ACTIVATE=shims|full|off sets how shells activate it (shims suits direnv; full does not)."
+}
+
+install-mise() {
+    log_info "Installing or updating mise..."
+
+    local route_setting="${WORKBENCH_MISE_ROUTE:-auto}"
+    case "${route_setting}" in
+        auto|release) ;;
+        *) log_error "mise: WORKBENCH_MISE_ROUTE must be auto or release, not '${route_setting}'"; return 1 ;;
+    esac
+
+    # Which version: MISE_VERSION (one-off) > WORKBENCH_MISE_VERSION (the pin)
+    # > unpinned. Both are checked before any request, whichever one wins: a
+    # malformed pin is never written into the self-update instructions.
+    local pin_tag="" want_tag="" pin_source="" min_hours="${WORKBENCH_MISE_MIN_RELEASE_AGE_HOURS:-24}"
+    if [[ -n "${WORKBENCH_MISE_VERSION:-}" ]]; then
+        grep -Eq "${_MISE_VERSION_RE}" <<< "${WORKBENCH_MISE_VERSION}" \
+            || { log_error "mise: WORKBENCH_MISE_VERSION must look like v2026.12.0, not '${WORKBENCH_MISE_VERSION}'"; return 1; }
+        pin_tag="v${WORKBENCH_MISE_VERSION#v}"
+    fi
+    if [[ -n "${MISE_VERSION:-}" ]]; then
+        grep -Eq "${_MISE_VERSION_RE}" <<< "${MISE_VERSION}" \
+            || { log_error "mise: MISE_VERSION must look like v2026.12.0, not '${MISE_VERSION}'"; return 1; }
+        pin_source="MISE_VERSION"
+        want_tag="v${MISE_VERSION#v}"
+    elif [[ -n "${pin_tag}" ]]; then
+        pin_source="WORKBENCH_MISE_VERSION"
+        want_tag="${pin_tag}"
+    fi
+    if [[ -z "${want_tag}" ]]; then
+        grep -Eq '^[0-9]+$' <<< "${min_hours}" \
+            || { log_error "mise: WORKBENCH_MISE_MIN_RELEASE_AGE_HOURS must be a whole number of hours, not '${min_hours}'"; return 1; }
+    fi
+
+    local owner rc=0 elevation_cmd
+    owner="$(_mise_owner)"
+
+    if [[ -n "${pin_tag}" ]]; then
+        case "${owner}" in
+            brew|pacman|other:*)
+                log_error "mise: pinned to ${pin_tag}, but the mise in use is owned by ${owner#other:} and cannot be held on one release."
+                log_error "mise: remove it, then run 'mise-pin ${pin_tag#v}' (Homebrew: 'brew uninstall mise'; pacman: 'sudo pacman -R mise')."
+                return 1 ;;
+        esac
+    fi
+    case "${pin_source}" in
+        WORKBENCH_MISE_VERSION)
+            log_info "mise: pinned to ${pin_tag} (mise-unpin to follow releases)" ;;
+        MISE_VERSION)
+            case "${owner}" in
+                brew|pacman|other:*)
+                    log_warn "mise: MISE_VERSION is ignored — mise is installed by ${owner#other:}, which installs its own version" ;;
+                *)
+                    log_info "mise: installing ${want_tag} (MISE_VERSION)"
+                    [[ -n "${pin_tag}" ]] && log_info "mise: the pin ${pin_tag} stays in place" ;;
+            esac ;;
+    esac
+
+    case "${owner}" in
+        release)
+            _mise_install_release "${want_tag}" "${min_hours}" "${pin_tag}"
+            rc=$?
+            ;;
+        brew)
+            brew upgrade mise
+            rc=$?
+            ;;
+        pacman)
+            elevation_cmd="$(get-elevation-command)" || return 1
+            ${elevation_cmd} pacman -S --needed --noconfirm mise
+            rc=$?
+            ;;
+        other:*)
+            log_info "mise: ${owner#other:} was not installed by workbench — leaving it. Update it with the package manager or tool that installed it."
+            log_info "mise: to move to workbench's signed install, remove it, then run 'wb tools install mise'."
+            return 0
+            ;;
+        none)
+            if [[ -n "${pin_tag}" || "${route_setting}" == "release" ]]; then
+                _mise_install_release "${want_tag}" "${min_hours}" "${pin_tag}"
+                rc=$?
+            elif [[ "${WORKBENCH_OS}" == "Mac" ]] && command -v brew &>/dev/null; then
+                brew install mise
+                rc=$?
+            elif [[ "${WORKBENCH_DISTRO}" == "arch" ]]; then
+                elevation_cmd="$(get-elevation-command)" || return 1
+                ${elevation_cmd} pacman -S --needed --noconfirm mise
+                rc=$?
+            else
+                _mise_install_release "${want_tag}" "${min_hours}" "${pin_tag}"
+                rc=$?
+            fi
+            ;;
+    esac
+    [[ "${rc}" -eq 0 ]] || return "${rc}"
+    _mise_next_steps
+}
+
+installed-mise() {
+    command -v mise &>/dev/null
 }
 
 # ── snapd install ─────────────────────────────────────────────────────────────

@@ -48,10 +48,21 @@ done
 # Core API 1.8 generates get-devtools-functions from register.getters[]
 # (workbench-core docs/decisions-log.md D89) and ships
 # _wb_gh_release_asset_url (D90), both of which this module relies on.
-if [[ -n "${MANIFEST}" ]] && grep -qE '^core_api:[[:space:]]*">=1\.8 <2\.0"[[:space:]]*$' "${MANIFEST}"; then
-    ok "manifest declares core_api \">=1.8 <2.0\""
+# mise-pin asks for a release with workbench_pick, which is Core API 1.17
+# (D169), so the floor is 1.17.
+if [[ -n "${MANIFEST}" ]] && grep -qE '^core_api:[[:space:]]*">=1\.17 <2\.0"[[:space:]]*$' "${MANIFEST}"; then
+    ok "manifest declares core_api \">=1.17 <2.0\""
 else
-    fail "manifest core_api is not \">=1.8 <2.0\""
+    fail "manifest core_api is not \">=1.17 <2.0\""
+fi
+
+# The overrides file is deployed once from overrides_src (D48); mise-pin writes
+# to the same file, so the two must agree on its name.
+if [[ -n "${MANIFEST}" ]] && grep -qE '^overrides_src:[[:space:]]*shell/overrides\.sh[[:space:]]*$' "${MANIFEST}" \
+    && [[ -f "${REPO_ROOT}/shell/overrides.sh" ]]; then
+    ok "manifest declares overrides_src: shell/overrides.sh, and the file exists"
+else
+    fail "manifest does not declare overrides_src: shell/overrides.sh, or the file is missing"
 fi
 
 if [[ -n "${MANIFEST}" ]]; then
