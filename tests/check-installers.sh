@@ -31,6 +31,19 @@ for _tool in /usr/bin/* /bin/*; do
 done
 unset _tool _name
 
+# GnuPG is not under /usr/bin everywhere (Homebrew keeps it elsewhere), so the
+# loop above can miss it. Add a small wrapper per GnuPG tool that runs the
+# host's own binary by absolute path; a symlink would break the tools' search
+# for each other next to themselves.
+for _name in gpg gpgv gpgconf gpg-agent dirmngr gpg-connect-agent; do
+    _host_tool="$(command -v "${_name}" 2>/dev/null || true)"
+    if [[ -n "${_host_tool}" && ! -e "${SANDBOX_BIN}/${_name}" ]]; then
+        printf '#!/bin/sh\nexec "%s" "$@"\n' "${_host_tool}" > "${SANDBOX_BIN}/${_name}"
+        chmod +x "${SANDBOX_BIN}/${_name}"
+    fi
+done
+unset _name _host_tool
+
 # _run <snippet>
 # Runs <snippet> in a fresh bash with Core API and external commands
 # stubbed; every stubbed command appends "<name> <args>" to ${CALLS}.
