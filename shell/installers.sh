@@ -744,8 +744,8 @@ _mise_verify_sums() {
     fi
     gnupg_home="$(mktemp -d)" || return 1
     if ! _mise_release_public_key \
-        | gpg --homedir "${gnupg_home}" --batch --dearmor --output "${gnupg_home}/mise.gpg" 2>/dev/null; then
-        log_error "mise: failed to import the embedded signing key"
+        | gpg --homedir "${gnupg_home}" --batch --dearmor --output "${gnupg_home}/mise.gpg" 2>"${gnupg_home}/gpg.err"; then
+        log_error "mise: failed to import the embedded signing key: $(head -n 3 "${gnupg_home}/gpg.err" | tr '\n' ' ')"
         rm -rf "${gnupg_home}"
         return 1
     fi
