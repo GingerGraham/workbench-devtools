@@ -381,18 +381,20 @@ fi
 # ── Signature checks, with throwaway keys ──
 
 if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
-    echo "DIAG: $(_run 'gpg --version | head -2; command -v gpg; _mise_release_public_key | wc -lc; _mise_release_public_key | head -3 | od -c | head -5; mkdir -p "${WORK}/dg"; chmod 700 "${WORK}/dg"; _mise_release_public_key | gpg --homedir "${WORK}/dg" --batch --dearmor --output "${WORK}/dg/o.gpg"; echo rc=$?; ls -l "${WORK}/dg"')"
     GPGT="${WORK}/gpgtest"
-    mkdir -p "${GPGT}/home"
-    chmod 700 "${GPGT}/home"
+    # A short path outside ${WORK}: gpg-agent's socket lives in the home
+    # directory on macOS, and socket paths are limited to about 100 characters.
+    GPG_HOME="$(mktemp -d /tmp/wbgpg.XXXXXX)"
+    trap 'rm -rf "${WORK}" "${GPG_HOME}"' EXIT
+    mkdir -p "${GPGT}"
     for _k in a b; do
-        gpg --homedir "${GPGT}/home" --batch --passphrase '' --quick-gen-key "mise test ${_k} <${_k}@example.invalid>" ed25519 sign never >/dev/null 2>&1
+        gpg --homedir "${GPG_HOME}" --batch --passphrase '' --quick-gen-key "mise test ${_k} <${_k}@example.invalid>" ed25519 sign never >/dev/null 2>&1
     done
     unset _k
-    KEY_A_FPR="$(gpg --homedir "${GPGT}/home" --list-keys --with-colons "a@example.invalid" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')"
-    KEY_B_FPR="$(gpg --homedir "${GPGT}/home" --list-keys --with-colons "b@example.invalid" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')"
-    gpg --homedir "${GPGT}/home" --batch --armor --export "${KEY_A_FPR}" > "${GPGT}/key-a.asc" 2>/dev/null
-    gpg --homedir "${GPGT}/home" --batch --armor --export "${KEY_B_FPR}" > "${GPGT}/key-b.asc" 2>/dev/null
+    KEY_A_FPR="$(gpg --homedir "${GPG_HOME}" --list-keys --with-colons "a@example.invalid" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')"
+    KEY_B_FPR="$(gpg --homedir "${GPG_HOME}" --list-keys --with-colons "b@example.invalid" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')"
+    gpg --homedir "${GPG_HOME}" --batch --armor --export "${KEY_A_FPR}" > "${GPGT}/key-a.asc" 2>/dev/null
+    gpg --homedir "${GPG_HOME}" --batch --armor --export "${KEY_B_FPR}" > "${GPGT}/key-b.asc" 2>/dev/null
 
     # A small fake release: the archive, the sums that name it, and the sums
     # signed by key a (the pinned key) and by key b (some other key).
@@ -408,8 +410,8 @@ if command -v gpg &>/dev/null && command -v gpgv &>/dev/null; then
     fi
     printf '%s  ./mise-v2026.12.14-linux-x64.tar.gz\n%s  ./mise-v2026.12.14-linux-arm64.tar.gz\n' \
         "${ARCHIVE_SHA}" "$(printf 'e%.0s' {1..64})" > "${GPGT}/SHASUMS256.txt"
-    gpg --homedir "${GPGT}/home" --batch --local-user "${KEY_A_FPR}" --clearsign --output "${GPGT}/sums-a.asc" "${GPGT}/SHASUMS256.txt" 2>/dev/null
-    gpg --homedir "${GPGT}/home" --batch --local-user "${KEY_B_FPR}" --clearsign --output "${GPGT}/sums-b.asc" "${GPGT}/SHASUMS256.txt" 2>/dev/null
+    gpg --homedir "${GPG_HOME}" --batch --local-user "${KEY_A_FPR}" --clearsign --output "${GPGT}/sums-a.asc" "${GPGT}/SHASUMS256.txt" 2>/dev/null
+    gpg --homedir "${GPG_HOME}" --batch --local-user "${KEY_B_FPR}" --clearsign --output "${GPGT}/sums-b.asc" "${GPGT}/SHASUMS256.txt" 2>/dev/null
     # The signed body changed (a character added to its first line), signature
     # left as it was. Line 4 is the first line after the armor headers.
     sed '4s/^/0/' "${GPGT}/sums-a.asc" > "${GPGT}/sums-tampered.asc"
