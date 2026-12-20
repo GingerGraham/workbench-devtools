@@ -4,6 +4,8 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-20
+
 ### Added
 
 - `wb tools install mise` installs mise, the tool version manager. It uses Homebrew on macOS and pacman on Arch. Elsewhere it downloads the release from GitHub and checks it against checksums signed with mise's release key. It never runs mise's install script.
