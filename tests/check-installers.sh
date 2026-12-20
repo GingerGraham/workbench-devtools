@@ -508,6 +508,9 @@ install-mise; echo "rc=$?"
 ls "${HOME}/.local/share/man/man1/"')"
     if grep -q '^rc=0$' <<<"${out}" \
         && grep -q 'signature verified' <<<"${out}" \
+        && grep -q 'WORKBENCH_MISE_ACTIVATE' <<<"${out}" \
+        && grep -q "'activated: no' and 'shims_on_path: yes'" <<<"${out}" \
+        && grep -q 'wb module docs devtools languages' <<<"${out}" \
         && grep -q '^2026.12.14 linux-x64' <<<"${out}" \
         && grep -q '^mise.1$' <<<"${out}" \
         && grep -q "^fetch https://github.com/jdx/mise/releases/download/v2026.12.14/mise-v2026.12.14-linux-x64.tar.gz ${ARCHIVE_SHA}$" "${CALLS}" \

@@ -1113,7 +1113,12 @@ _mise_install_release_verified() {
 _mise_next_steps() {
     log_info "mise is installed. Open a new shell, or run 'wb reload', to activate it."
     log_info "  Try: mise use -g node@lts"
-    log_info "  WORKBENCH_MISE_ACTIVATE=shims|full|off sets how shells activate it (shims suits direnv; full does not)."
+    log_info "  Activation, set with WORKBENCH_MISE_ACTIVATE in settings.sh:"
+    log_info "    shims (default)  tools resolve when run; no prompt hook, so it suits direnv"
+    log_info "    full             prompt hook; also loads [env] from mise.toml and enables 'mise shell'"
+    log_info "    off              workbench does not activate mise"
+    log_info "  Check with 'mise doctor'. In shims mode it reports 'activated: no' and 'shims_on_path: yes', which is correct."
+    log_info "  Scripts, cron and programs started outside a shell: 'wb module docs devtools languages' (mise, non-interactive shells)."
 }
 
 install-mise() {

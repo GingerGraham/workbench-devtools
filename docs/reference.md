@@ -146,7 +146,7 @@ MISE_VERSION=v2026.12.0 wb tools install mise
 - **Which release.** Unpinned, it installs the newest stable release that has been public for at least `WORKBENCH_MISE_MIN_RELEASE_AGE_HOURS` (24 by default), as `mise self-update` does, and never installs an older one than you have. `MISE_VERSION=v2026.12.0` installs exactly that release for one command, an older one included, and skips the delay. `WORKBENCH_MISE_VERSION` is the standing form of the same thing: see [mise-pin](#mise-pin-and-mise-unpin). When both are set, `MISE_VERSION` wins.
 - **A pin and a package manager.** `MISE_VERSION` alone with a Homebrew- or pacman-owned mise is ignored, and the log says so, because they install their own version. A pin refuses instead, with the switch instructions.
 - **`mise self-update`.** It works on a mise from the release route, and it checks signatures itself. A mise from a package manager updates through that package manager. While a pin is set, `mise self-update` refuses.
-- **Afterwards.** It tells you to open a new shell or run `wb reload` to activate mise. See [Languages](languages.md#mise) for how it is activated.
+- **Afterwards.** It tells you to open a new shell or run `wb reload` to activate mise, lists the three activation settings, and says what `mise doctor` reports for each. See [Languages](languages.md#activation) for how it is activated and [non-interactive shells](languages.md#non-interactive-shells-and-programs) for scripts, cron and editors.
 
 What the signature does not prove: that a mise release is itself safe.
 
@@ -195,7 +195,7 @@ Settings for this module go in `settings.sh` (`wb settings edit`). The module al
 | `WORKBENCH_MISE_VERSION` | unset | Pins mise to one release. Written by `mise-pin`. See [mise-pin and mise-unpin](#mise-pin-and-mise-unpin). | The devtools overrides file (`mise-pin` writes it), or `settings.sh`, which wins |
 | `WORKBENCH_MISE_MIN_RELEASE_AGE_HOURS` | `24` | Hours a mise release must be public before an unpinned install takes it. `0` takes the newest. | `settings.sh` or before the command |
 | `WORKBENCH_MISE_ROUTE` | `auto` | `auto` or `release`. `release` installs mise from its signed release even where Homebrew or pacman could. | `settings.sh` or before the command |
-| `WORKBENCH_MISE_ACTIVATE` | `shims` | `shims`, `full` or `off`. How new shells activate mise. See [Languages](languages.md#mise). | `settings.sh` |
+| `WORKBENCH_MISE_ACTIVATE` | `shims` | `shims`, `full` or `off`. How new shells activate mise. A non-interactive shell always gets `shims`. See [Languages](languages.md#activation), and [non-interactive shells](languages.md#non-interactive-shells-and-programs) for scripts, cron and editors. | `settings.sh` |
 | `WORKBENCH_ALLOW_AUR` | `false` | Lets `wb tools install snapd` build snapd from the AUR on Arch. Off because an AUR package is an unreviewed build script. | `settings.sh` |
 | `TENV_AUTO_INSTALL` | unset | Not set by this module. Set it to `true` for tenv to install missing versions. | `settings.sh` |
 | `XDG_CACHE_HOME` | `~/.cache` | Where the uv completion cache goes, in `workbench/completions/`. | Your environment |

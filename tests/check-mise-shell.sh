@@ -43,13 +43,16 @@ chmod 0755 "${STUB_BIN}/mise"
 # _source_in <shell> <path-prefix-or-empty> <snippet-before> [<env assignments>...]
 # Sources shell/mise.sh in a fresh <shell>, after <snippet-before>, and prints
 # what the snippet after it reports. The calls the stub saw land in ${CALLS}.
+# The shell is non-interactive (-c) unless WB_TEST_INTERACTIVE=1 is among the
+# assignments, which adds -i.
 _source_in() {
-    local sh="$1" prefix="$2" before="$3"
+    local sh="$1" prefix="$2" before="$3" interactive_flag=""
     shift 3
+    case " $* " in *" WB_TEST_INTERACTIVE=1 "*) interactive_flag="-i" ;; esac
     : > "${CALLS}"
     env -i PATH="${prefix}${SANDBOX_BIN}" HOME="${WORK}/home" CALLS="${CALLS}" \
         MISE_SH="${REPO_ROOT}/shell/mise.sh" BEFORE="${before}" "$@" \
-        "${sh}" -c '
+        "${sh}" ${interactive_flag} -c '
             log_debug() { echo "[DEBUG] $*"; }
             log_warn()  { echo "[WARN] $*"; }
             eval "${BEFORE}"
@@ -85,11 +88,25 @@ for sh in bash zsh; do
         fail "${sh}: default: calls '$(tr '\n' ';' < "${CALLS}")' output: ${out}"
     fi
 
-    _source_in "${sh}" "${STUB_BIN}:" '' WORKBENCH_SHELL="${sh}" WORKBENCH_MISE_ACTIVATE=full >/dev/null
+    _source_in "${sh}" "${STUB_BIN}:" '' WORKBENCH_SHELL="${sh}" WORKBENCH_MISE_ACTIVATE=full WB_TEST_INTERACTIVE=1 >/dev/null
     if [[ "$(command cat "${CALLS}")" == "mise activate ${sh}" ]]; then
-        ok "${sh}: WORKBENCH_MISE_ACTIVATE=full: mise activate ${sh}, no --shims"
+        ok "${sh}: interactive, WORKBENCH_MISE_ACTIVATE=full: mise activate ${sh}, no --shims"
     else
         fail "${sh}: full: calls '$(tr '\n' ';' < "${CALLS}")'"
+    fi
+
+    out="$(_source_in "${sh}" "${STUB_BIN}:" '' WORKBENCH_SHELL="${sh}" WORKBENCH_MISE_ACTIVATE=full)"
+    if [[ "$(command cat "${CALLS}")" == "mise activate ${sh} --shims" ]] && grep -q 'not an interactive shell' <<<"${out}"; then
+        ok "${sh}: non-interactive, WORKBENCH_MISE_ACTIVATE=full: shims instead, and says so"
+    else
+        fail "${sh}: non-interactive full: calls '$(tr '\n' ';' < "${CALLS}")' output: ${out}"
+    fi
+
+    _source_in "${sh}" "${STUB_BIN}:" '' WORKBENCH_SHELL="${sh}" WB_TEST_INTERACTIVE=1 >/dev/null
+    if [[ "$(command cat "${CALLS}")" == "mise activate ${sh} --shims" ]]; then
+        ok "${sh}: interactive, default: shims"
+    else
+        fail "${sh}: interactive default: calls '$(tr '\n' ';' < "${CALLS}")'"
     fi
 
     _source_in "${sh}" "${STUB_BIN}:" '' WORKBENCH_SHELL="${sh}" WORKBENCH_MISE_ACTIVATE=off >/dev/null

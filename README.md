@@ -48,7 +48,7 @@ Without any setting, the module only adds `~/.pyenv/bin` to `PATH`. Choosing bet
 
 ### mise
 
-mise is installed from its signed release, never through its install script, and is activated in new shells in a mode that works with direnv. `mise-pin` keeps it on one release. See [Languages](docs/languages.md#mise).
+mise is installed from its signed release, never through its install script, and is activated in new shells in a mode that works with direnv. `mise-pin` keeps it on one release. See [Languages](docs/languages.md#mise), including [scripts, cron and editors](docs/languages.md#non-interactive-shells-and-programs).
 
 ### Workspaces
 

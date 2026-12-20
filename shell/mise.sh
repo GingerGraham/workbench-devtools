@@ -13,6 +13,8 @@
 #                    [env] from mise.toml into the shell. For hosts without
 #                    direnv.
 #   off              mise is installed but not activated here.
+# A non-interactive shell (a script, `zsh -c`, ssh host command) gets shims
+# even under `full`: there is no prompt for the hook to run on.
 # An activation already present in this shell (your rc file, another setup)
 # is not repeated.
 
@@ -29,6 +31,14 @@ else
             _wb_mise_mode="shims"
             ;;
     esac
+
+    # A prompt hook has no prompt to run on in a script or `zsh -c`: it would
+    # set PATH once for the starting folder and then never again. Shims
+    # resolve per command, so a non-interactive shell always gets them.
+    if [[ "${_wb_mise_mode}" == "full" && $- != *i* ]]; then
+        log_debug "mise: not an interactive shell — using shims instead of full"
+        _wb_mise_mode="shims"
+    fi
 
     if [[ "${_wb_mise_mode}" == "off" ]]; then
         log_debug "mise: activation off (WORKBENCH_MISE_ACTIVATE=off)"

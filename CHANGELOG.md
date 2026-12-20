@@ -7,7 +7,7 @@ All notable changes to `workbench-devtools` are documented here.
 ### Added
 
 - `wb tools install mise` installs mise, the tool version manager. It uses Homebrew on macOS and pacman on Arch. Elsewhere it downloads the release from GitHub and checks it against checksums signed with mise's release key. It never runs mise's install script.
-- mise is activated in new shells, in shims mode by default so it works alongside direnv. `WORKBENCH_MISE_ACTIVATE` chooses `shims`, `full` or `off`.
+- mise is activated in new shells, in shims mode by default so it works alongside direnv. `WORKBENCH_MISE_ACTIVATE` chooses `shims`, `full` or `off`. A non-interactive shell always gets shims. The docs cover what each mode gives, what `mise doctor` reports, and how scripts, cron and editors get mise's tools.
 - `mise-pin` keeps mise on one release: pick from a list, name a version, or pin the one installed with `--current`. `wb tools upgrade mise` installs the pinned release, and `mise self-update` refuses until `mise-unpin`.
 - workbench-devtools now ships an overrides file, `~/.config/workbench/local/overrides/devtools.sh`, listing the settings you can change.
 
