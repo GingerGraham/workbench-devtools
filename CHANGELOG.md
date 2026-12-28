@@ -4,6 +4,8 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-28
+
 ### Added
 
 - `wb tools install vscode`, `vscode-insiders` and `zed` install and update the editors on Linux and macOS. An editor you already have is updated the way it was installed, never duplicated.
