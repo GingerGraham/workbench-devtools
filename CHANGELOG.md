@@ -4,6 +4,12 @@ All notable changes to `workbench-devtools` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `wb tools install vscode`, `vscode-insiders` and `zed` install and update the editors on Linux and macOS. An editor you already have is updated the way it was installed, never duplicated.
+- VS Code comes from Microsoft's repository with its signing key pinned. Zed on Linux is the GitHub release, checked against its published SHA-256. A new install is refused on WSL.
+- On Fedora 45 and similar, the VS Code installers add the OpenSSL 3 library that extension signature checks need.
+
 ## [1.3.0] - 2026-12-20
 
 ### Added
