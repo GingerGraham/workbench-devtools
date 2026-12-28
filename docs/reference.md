@@ -67,6 +67,9 @@ Installers take no arguments. Options are environment variables, set for one com
 | [`uv`](#uv) | uv and `uvx`, a Python package and project manager | A distro package on Fedora, or Homebrew. The download is **checked**. |
 | [`mise`](#mise) | mise, a tool version manager and task runner, as `~/.local/bin/mise` | Homebrew or pacman, or the release download, **signed**. |
 | [`snapd`](#snapd) | snapd, the Snap package service | A distro package. Nothing is downloaded, except on Arch with `WORKBENCH_ALLOW_AUR`. |
+| [`vscode`](#vscode-and-vscode-insiders) | Visual Studio Code | A signed package from Microsoft's repository, Homebrew, or the AUR (**unverified**). |
+| [`vscode-insiders`](#vscode-and-vscode-insiders) | Visual Studio Code Insiders | As `vscode`. |
+| [`zed`](#zed) | The Zed editor | pacman or Homebrew, or the release download, **checked**. |
 
 "Unverified" means that nothing checks the content you download. "Checked" means the file is compared with a SHA-256 digest published by its project or by GitHub, and the installer stops if there is no digest to compare with.
 
@@ -74,7 +77,7 @@ A checked download proves the file you got is the one that was published for tha
 
 "Signed" means the project signs its checksums file with its release key, and workbench carries a fixed copy of that key. The download is proven to be the one the project published, even if GitHub's copy was changed. It still does not prove the release is trustworthy: the project signs whatever it releases.
 
-Packages that these installers add from your distro are installed as root, through `sudo`, or `run0` where `sudo` is not available to you. Nothing else here runs as root except what `snapd` lists below.
+Packages that these installers add from your distro are installed as root, through `sudo`, or `run0` where `sudo` is not available to you. Nothing else here runs as root except what `snapd` lists below, and the repository files and keys that the VS Code installers write.
 
 ### nvm
 
@@ -180,6 +183,26 @@ After the package, as root:
 2. **Classic confinement.** It creates a `/snap` symlink to `/var/lib/snapd/snap` if `/snap` does not exist.
 3. **Afterwards.** It prints the snapd version and says you may need to log out and back in for `PATH` to update.
 
+### vscode and vscode-insiders
+
+```sh
+wb tools install vscode
+wb tools install vscode-insiders
+```
+
+- **Seen as installed** when a package manager has it: the `code` or `code-insiders` rpm or deb package, the AUR package, a snap, the `com.visualstudio.code` Flatpak (stable), a Homebrew cask, or the macOS app. A `code` on `PATH` is not enough: on WSL it is the Windows install, and on Arch it can be Code - OSS.
+- **Routes, repositories and files.** See [Code editors](editors.md).
+- **`WORKBENCH_ALLOW_AUR`.** Needed on Arch unless your distro's repositories carry the package.
+
+### zed
+
+```sh
+wb tools install zed
+```
+
+- **Seen as installed** when `~/.local/zed.app` exists, or pacman, rpm, Flatpak or Homebrew has it, or the macOS app is there. A `zed` on `PATH` is not enough: OpenZFS has a program of that name.
+- **Routes, checks and files.** See [Code editors](editors.md).
+
 ## Settings
 
 Settings for this module go in `settings.sh` (`wb settings edit`). The module also ships a commented list of its settings, which `wb settings edit devtools` opens. A value in `settings.sh` wins over one there. A setting that is only read by one command can instead be put in front of that command.
@@ -223,6 +246,8 @@ Settings for this module go in `settings.sh` (`wb settings edit`). The module al
 | `~/.cache/workbench/completions/mise.<shell>.sh` | The module. Regenerated when the `mise` program changes. | Regenerated. Safe to delete. |
 | `~/.local/share/mise`, `~/.config/mise` | mise. Workbench never touches them. | No |
 | `~/.local/bin/edit`, `jq` (fallback only), `uv`, `uvx` | The installers, so a rerun replaces them | Only by running the installer again |
+| `~/.local/zed.app`, `~/.local/bin/zed`, `~/.local/share/applications/dev.zed.Zed.desktop` | The `zed` installer on Linux, and Zed's own updater | By running the installer, or by Zed |
+| Repository files and keys under `/etc` | The VS Code installers. [Code editors](editors.md#files-and-how-to-undo-them) lists them. | Only by running the installer again |
 | `~/.nvm`, or your `NVM_DIR` | nvm | Only by `wb tools upgrade nvm` and nvm's own commands |
 | Lines added to your shell profile | nvm's install script, then you | No. See [nvm](#nvm). |
 | `/snap`, and the `snapd` services | The `snapd` installer | Only by running it again |

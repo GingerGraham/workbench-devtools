@@ -1,6 +1,6 @@
 # workbench-devtools
 
-Makes your language tools work in every new shell, opens your VS Code workspaces by name, and installs a few developer tools. It covers Go, Python, Node and Rust, plus nvm, uv, mise, jq, Microsoft Edit and snapd.
+Makes your language tools work in every new shell, opens your VS Code workspaces by name, and installs a few developer tools. It covers Go, Python, Node and Rust, plus nvm, uv, mise, jq, Microsoft Edit, snapd, VS Code and Zed.
 
 ## Why use it
 
@@ -8,7 +8,7 @@ Makes your language tools work in every new shell, opens your VS Code workspaces
 - Your shell starts quickly. nvm loads the first time you use `nvm`, `node`, `npm` or `npx`, yet tools installed with `npm install -g`, such as `bw`, already work before that.
 - Folders you own go at the end of `PATH`, so a program dropped into one of them cannot replace `ls` or `sudo`.
 - `open-workspace` finds a VS Code workspace by Context and Provider instead of by a path you have to remember.
-- `wb tools install nvm`, `uv`, `mise`, `jq`, `edit` and `snapd` do the right thing on Fedora, Debian, openSUSE, Arch and macOS, and say what they could not check.
+- `wb tools install nvm`, `uv`, `mise`, `jq`, `edit`, `snapd`, `vscode`, `vscode-insiders` and `zed` do the right thing on Fedora, Debian, openSUSE, Arch and macOS, and say what they could not check.
 
 ## Install
 
@@ -56,13 +56,14 @@ mise is installed from its signed release, never through its install script, and
 
 ### Installers
 
-Six installers: `nvm`, `edit`, `jq`, `uv`, `mise` and `snapd`. Run `wb tools install <name>`, and the same command again to upgrade. Downloads are checked against a published SHA-256 where one exists, mise's release is checked against its signed checksums, and nvm's own install script is not checked. See [Reference](docs/reference.md#installers).
+Nine installers: `nvm`, `edit`, `jq`, `uv`, `mise`, `snapd`, and the code editors `vscode`, `vscode-insiders` and `zed`. Run `wb tools install <name>`, and the same command again to upgrade. Downloads are checked against a published SHA-256 where one exists, mise's release is checked against its signed checksums, and nvm's own install script is not checked. See [Reference](docs/reference.md#installers).
 
 ## Guides
 
 | Page | Read it when | In the shell |
 |---|---|---|
 | [Languages](docs/languages.md) | A tool is not found, or you want to know what is on `PATH` and why. | `wb module docs devtools languages` |
+| [Code editors](docs/editors.md) | You want VS Code or Zed. | `wb module docs devtools editors` |
 | [Workspaces](docs/workspaces.md) | You open VS Code workspaces and want to do it by name. | `wb module docs devtools workspaces` |
 | [Reference](docs/reference.md) | You want every function, installer, setting and file. | `wb module docs devtools reference` |
 | [Upgrading](docs/upgrading.md) | You used an older version, or tfenv. | `wb module docs devtools upgrading` |
@@ -82,8 +83,8 @@ Six installers: `nvm`, `edit`, `jq`, `uv`, `mise` and `snapd`. Run `wb tools ins
 Needs workbench-core only. Bash or zsh, on Linux or macOS.
 
 - Every language tool is optional. A folder that does not exist is skipped.
-- The installers need `curl`. `edit`, `uv` and `mise` also need `tar`, and `mise` needs `gpg` (the `gnupg` package) on its release route. Installing a distro package needs `sudo`, or `run0` where `sudo` is not available to you.
-- On macOS, `jq` installs through Homebrew.
+- The installers need `curl`. `edit`, `uv`, `mise` and Zed on Linux also need `tar`, and `mise` needs `gpg` (the `gnupg` package) on its release route. Installing a distro package needs `sudo`, or `run0` where `sudo` is not available to you.
+- On macOS, `jq` and the code editors install through Homebrew.
 - `open-workspace` needs VS Code (`code` or `code-insiders`), or the editor you name in `WORKBENCH_WORKSPACE_EDITOR`.
 
 ## Working on this module
